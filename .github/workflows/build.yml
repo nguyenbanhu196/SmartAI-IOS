@@ -40,10 +40,32 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Cài workload MAUI iOS
+      - name: Cài workload MAUI iOS (khớp phiên bản Xcode của máy build)
         run: |
           dotnet --version
-          dotnet workload install maui-ios
+          # .NET for iOS mỗi bản cần đúng 1 dòng Xcode (vd. iOS 27.x cần Xcode 27). Chọn workload set mới nhất có
+          # gói iOS cùng số chính với Xcode đang có, để không bị lỗi "requires Xcode X" / MT4162.
+          XMAJ=$(xcodebuild -version | head -1 | awk '{print $2}' | cut -d. -f1)
+          echo "Xcode major: $XMAJ"
+          PICK=""
+          for V in $(dotnet workload search version 2>/dev/null | grep -E '^[0-9]+\.[0-9]+\.[0-9]+' | sort -rV); do
+            IOS=$(dotnet workload search version "$V" --format json 2>/dev/null | python3 -c 'import sys,json
+          try:
+              d=json.load(sys.stdin)
+              m=d.get("manifestVersions", d) if isinstance(d, dict) else {}
+              print(next((str(v) for k,v in m.items() if k.lower()=="microsoft.net.sdk.ios"), ""))
+          except Exception: print("")')
+            echo "workload set $V → ios $IOS"
+            if [ "${IOS%%.*}" = "$XMAJ" ]; then PICK=$V; break; fi
+          done
+          if [ -n "$PICK" ]; then
+            echo "Cài workload set $PICK"
+            dotnet workload install maui-ios --version "$PICK"
+          else
+            echo "Không tìm thấy workload set khớp Xcode $XMAJ — cài bản mới nhất"
+            dotnet workload install maui-ios
+          fi
+          dotnet workload list
 
       - name: Nạp chứng chỉ ký iOS (nếu có Secrets)
         id: sign
@@ -75,7 +97,7 @@ jobs:
       - name: Build .ipa (đã ký)
         if: steps.sign.outputs.signed == 'true'
         run: |
-          dotnet publish SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 -p:ValidateXcodeVersion=false \
+          dotnet publish SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 \
             -p:ArchiveOnBuild=true -p:CodesignKey="${{ steps.sign.outputs.identity }}" \
             -p:CodesignProvision="${{ steps.sign.outputs.profile }}" -o out
           mkdir -p dist; cp $(find out -name "*.ipa" | head -1) dist/SmartAI_v${APP_VERSION}.ipa
@@ -83,7 +105,7 @@ jobs:
       - name: Build .ipa (chưa ký)
         if: steps.sign.outputs.signed != 'true'
         run: |
-          dotnet build SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 -p:ValidateXcodeVersion=false \
+          dotnet build SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 \
             -p:EnableCodeSigning=false -p:CodesignKey="" -p:CodesignRequireProvisioningProfile=false
           APP=$(find SmartAI/bin/Release -name "*.app" -type d | head -1)
           echo "App bundle: $APP"
