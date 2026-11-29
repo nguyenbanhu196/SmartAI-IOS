@@ -41,7 +41,9 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Cài workload MAUI iOS
-        run: dotnet workload install maui-ios
+        run: |
+          dotnet --version
+          dotnet workload install maui-ios
 
       - name: Nạp chứng chỉ ký iOS (nếu có Secrets)
         id: sign
@@ -73,7 +75,7 @@ jobs:
       - name: Build .ipa (đã ký)
         if: steps.sign.outputs.signed == 'true'
         run: |
-          dotnet publish SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:RuntimeIdentifier=ios-arm64 \
+          dotnet publish SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 \
             -p:ArchiveOnBuild=true -p:CodesignKey="${{ steps.sign.outputs.identity }}" \
             -p:CodesignProvision="${{ steps.sign.outputs.profile }}" -o out
           mkdir -p dist; cp $(find out -name "*.ipa" | head -1) dist/SmartAI_v${APP_VERSION}.ipa
@@ -81,7 +83,7 @@ jobs:
       - name: Build .ipa (chưa ký)
         if: steps.sign.outputs.signed != 'true'
         run: |
-          dotnet build SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:RuntimeIdentifier=ios-arm64 \
+          dotnet build SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 \
             -p:EnableCodeSigning=false -p:CodesignKey="" -p:CodesignRequireProvisioningProfile=false
           APP=$(find SmartAI/bin/Release -name "*.app" -type d | head -1)
           echo "App bundle: $APP"
@@ -112,7 +114,7 @@ jobs:
         run: dotnet workload install maui-android
       - name: Build .apk
         run: |
-          dotnet publish SmartAI/SmartAI.csproj -f net10.0-android -c Release -o out
+          dotnet publish SmartAI/SmartAI.csproj -f net10.0-android -c Release -p:TargetFrameworks=net10.0-android -o out
           mkdir -p dist; cp $(find out -name "*-Signed.apk" | head -1) dist/SmartAI_v${APP_VERSION}.apk
           ls -la dist
       - uses: actions/upload-artifact@v4
