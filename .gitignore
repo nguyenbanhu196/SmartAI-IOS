@@ -1,0 +1,9 @@
+bin/
+obj/
+out/
+dist/
+Payload/
+*.user
+.vs/
+*.p12
+*.mobileprovision
