@@ -75,7 +75,7 @@ jobs:
       - name: Build .ipa (đã ký)
         if: steps.sign.outputs.signed == 'true'
         run: |
-          dotnet publish SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 \
+          dotnet publish SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 -p:ValidateXcodeVersion=false \
             -p:ArchiveOnBuild=true -p:CodesignKey="${{ steps.sign.outputs.identity }}" \
             -p:CodesignProvision="${{ steps.sign.outputs.profile }}" -o out
           mkdir -p dist; cp $(find out -name "*.ipa" | head -1) dist/SmartAI_v${APP_VERSION}.ipa
@@ -83,7 +83,7 @@ jobs:
       - name: Build .ipa (chưa ký)
         if: steps.sign.outputs.signed != 'true'
         run: |
-          dotnet build SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 \
+          dotnet build SmartAI/SmartAI.csproj -f net10.0-ios -c Release -p:TargetFrameworks=net10.0-ios -p:RuntimeIdentifier=ios-arm64 -p:ValidateXcodeVersion=false \
             -p:EnableCodeSigning=false -p:CodesignKey="" -p:CodesignRequireProvisioningProfile=false
           APP=$(find SmartAI/bin/Release -name "*.app" -type d | head -1)
           echo "App bundle: $APP"
