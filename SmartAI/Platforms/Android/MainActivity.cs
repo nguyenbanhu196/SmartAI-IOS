@@ -24,7 +24,7 @@ public class MainApplication : MauiApplication
 }
 
 /// <summary>
-/// HTTPS chứng chỉ tự ký của SmartAI Server (cổng 8443): chỉ chấp nhận khi người dùng đã bật HTTPS và đúng máy chủ đã cấu hình.
+/// HTTPS chứng chỉ tự ký của SmartAI Server (cổng 8443): chỉ chấp nhận khi app đã dò ra máy chủ dùng HTTPS và đúng máy chủ đã đăng nhập.
 /// Cần HTTPS để trang web được dùng micro (Học tiếng Anh nói chuyện bằng giọng nói).
 /// </summary>
 public class SmartAIWebViewClient(WebViewHandler handler) : MauiWebViewClient(handler)
@@ -41,6 +41,12 @@ public class SmartAIWebViewClient(WebViewHandler handler) : MauiWebViewClient(ha
     {
         var url = request?.Url?.ToString() ?? "";
         var host = request?.Url?.Host ?? "";
+        // Web về trang đăng nhập (đăng xuất / hết phiên) → màn hình đăng nhập của app (xem WebPage).
+        if (string.Equals(request?.Url?.Scheme, "smartai", StringComparison.OrdinalIgnoreCase))
+        {
+            WebPage.RequestNativeLogin();
+            return true;
+        }
         if (host.EndsWith("accounts.google.com", StringComparison.OrdinalIgnoreCase))
         {
             _ = Launcher.Default.OpenAsync(url);

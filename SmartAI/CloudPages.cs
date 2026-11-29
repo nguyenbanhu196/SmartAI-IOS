@@ -3,209 +3,83 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace SmartAI;
 
-/// <summary>Màu + thành phần giao diện dùng chung cho các màn hình tài khoản SmartAI (cùng kiểu với ConnectPage).</summary>
-public static class Ui
-{
-    public static readonly Color Primary = Color.FromArgb("#2F6BFF");
-    public static readonly Color Muted = Color.FromArgb("#8FA3C8");
-    public static readonly Color Card = Color.FromArgb("#10234F");
-    public static readonly Color Field = Color.FromArgb("#0B1A40");
-    public static readonly Color Danger = Color.FromArgb("#EF4444");
-    public static readonly Color ErrorText = Color.FromArgb("#FCA5A5");
-    public static readonly Color OkText = Color.FromArgb("#86EFAC");
-
-    public static Entry Input(string placeholder, Keyboard? kb = null, bool password = false, string? text = null) => new()
-    {
-        Text = text, Placeholder = placeholder, Keyboard = kb ?? Keyboard.Default, IsPassword = password, TextColor = Colors.White,
-        PlaceholderColor = Color.FromArgb("#5F7299"), BackgroundColor = Field, HeightRequest = 48, FontSize = 16,
-        IsSpellCheckEnabled = false, IsTextPredictionEnabled = false,
-    };
-
-    public static Label Caption(string text) => new() { Text = text, TextColor = Muted, FontSize = 13 };
-    public static Label Note(string text = "") => new() { Text = text, TextColor = Muted, FontSize = 12, IsVisible = text.Length > 0 };
-    public static Label Error() => new() { TextColor = ErrorText, FontSize = 13, IsVisible = false };
-
-    public static Button Main(string text, Color? bg = null) => new()
-    {
-        Text = text, BackgroundColor = bg ?? Primary, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 14, HeightRequest = 50,
-    };
-    public static Button Second(string text) => new()
-    {
-        Text = text, BackgroundColor = Color.FromArgb("#162C60"), TextColor = Colors.White, CornerRadius = 12, HeightRequest = 46, FontSize = 15,
-    };
-    public static Button Link(string text) => new()
-    {
-        Text = text, BackgroundColor = Colors.Transparent, TextColor = Color.FromArgb("#60A5FA"), FontSize = 14, Padding = new Thickness(6, 0), HeightRequest = 40,
-    };
-
-    public static Border CardOf(View content) => new()
-    {
-        BackgroundColor = Card, StrokeThickness = 1, Stroke = Color.FromArgb("#24FFFFFF"), StrokeShape = new RoundRectangle { CornerRadius = 20 }, Padding = 20, Content = content,
-    };
-
-    public static View Logo() => new Border
-    {
-        WidthRequest = 72, HeightRequest = 72, HorizontalOptions = LayoutOptions.Center, StrokeThickness = 2,
-        Stroke = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb("#22D3EE"), 0), new(Primary, 1) }),
-        StrokeShape = new RoundRectangle { CornerRadius = 20 }, BackgroundColor = Color.FromArgb("#1F2F6BFF"),
-        Content = new Label { Text = "⌂", FontSize = 44, TextColor = Color.FromArgb("#38BDF8"), HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center },
-    };
-
-    public static Label Title(string text, double size = 26) => new() { Text = text, FontSize = size, FontAttributes = FontAttributes.Bold, TextColor = Colors.White };
-
-    /// <summary>Thanh trên cùng: nút ← + tiêu đề (+ nút phải tuỳ chọn).</summary>
-    public static Grid TopBar(string title, Action? back, View? right = null)
-    {
-        var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8, Margin = new Thickness(0, 0, 0, 8) };
-        if (back != null)
-        {
-            var b = new Button { Text = "←", FontSize = 22, WidthRequest = 44, HeightRequest = 44, CornerRadius = 22, Padding = 0, BackgroundColor = Color.FromArgb("#162C60"), TextColor = Colors.White };
-            b.Clicked += (_, _) => back();
-            g.Add(b, 0, 0);
-        }
-        g.Add(new Label { Text = title, FontSize = 22, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, VerticalOptions = LayoutOptions.Center }, 1, 0);
-        if (right != null) g.Add(right, 2, 0);
-        return g;
-    }
-
-    public static ScrollView Screen(params View[] children)
-    {
-        var v = new VerticalStackLayout { Padding = new Thickness(20, 40, 20, 30), Spacing = 14 };
-        foreach (var c in children) v.Children.Add(c);
-        return new ScrollView { Content = v };
-    }
-
-    public static VerticalStackLayout Stack(double spacing, params View[] children)
-    {
-        var v = new VerticalStackLayout { Spacing = spacing };
-        foreach (var c in children) v.Children.Add(c);
-        return v;
-    }
-
-    /// <summary>Nút chọn kiểu (vd. Số điện thoại | Email, IP Local | IP Public | DDNS).</summary>
-    public static Grid Segments((string key, string label)[] items, Func<string> current, Action<string> pick, List<Button> buttons)
-    {
-        var seg = new Grid { ColumnSpacing = 6 };
-        for (int i = 0; i < items.Length; i++)
-        {
-            seg.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            var (key, label) = items[i];
-            var b = new Button { Text = label, CornerRadius = 10, HeightRequest = 42, FontSize = 14, BorderWidth = 1, BorderColor = Color.FromArgb("#24FFFFFF"), ClassId = key };
-            b.Clicked += (_, _) => { pick(key); Paint(buttons, current()); };
-            buttons.Add(b);
-            seg.Add(b, i, 0);
-        }
-        Paint(buttons, current());
-        return seg;
-    }
-
-    public static void Paint(List<Button> buttons, string current)
-    {
-        foreach (var b in buttons)
-        {
-            var on = b.ClassId == current;
-            b.BackgroundColor = on ? Primary : Field;
-            b.TextColor = on ? Colors.White : Muted;
-        }
-    }
-
-    /// <summary>Chạy thao tác với nút bận (chống bấm 2 lần) + hiện lỗi.</summary>
-    public static async Task Busy(Button b, string busyText, Label error, Func<Task> work)
-    {
-        if (!b.IsEnabled) return;
-        string old = b.Text;
-        b.IsEnabled = false; b.Text = busyText; error.IsVisible = false;
-        try { await work(); }
-        catch (CloudException ex) { error.Text = ex.Message; error.IsVisible = true; }
-        catch (Exception ex) { error.Text = ex.Message; error.IsVisible = true; }
-        finally { b.IsEnabled = true; b.Text = old; }
-    }
-
-    /// <summary>
-    /// "Địa chỉ SmartAI Cloud" — địa chỉ máy chủ tài khoản (do quản trị cung cấp). Mặc định là địa chỉ mẫu, chưa sửa thì tự mở ô nhập.
-    /// </summary>
-    public static View CloudUrlEditor(Action? changed = null)
-    {
-        var head = new Label { TextColor = Muted, FontSize = 13, HorizontalTextAlignment = TextAlignment.Center };
-        var entry = Input("https://cloud.tenmien-cua-ban.vn", Keyboard.Url, text: Cloud.Url);
-        var save = Second("Lưu địa chỉ");
-        var err = Error();
-        var hint = Note("Địa chỉ máy chủ SmartAI Cloud do người cài đặt / quản trị cung cấp (vd. https://cloud.congty.vn hoặc http://192.168.1.5:8095 khi thử trong mạng nhà).");
-        var box = Stack(8, Caption("Địa chỉ SmartAI Cloud"), entry, err, save, hint);
-        box.IsVisible = !Cloud.UrlConfigured;
-        void Refresh() => head.Text = Cloud.UrlConfigured ? $"⚙ SmartAI Cloud: {Cloud.Url}" : "⚙ Chưa nhập địa chỉ SmartAI Cloud — bấm để nhập";
-        Refresh();
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => box.IsVisible = !box.IsVisible;
-        head.GestureRecognizers.Add(tap);
-        save.Clicked += (_, _) =>
-        {
-            var u = Cloud.CleanUrl(entry.Text ?? "");
-            if (u == null) { err.Text = "Địa chỉ không hợp lệ (vd. https://cloud.congty.vn)."; err.IsVisible = true; return; }
-            err.IsVisible = false;
-            if (!string.Equals(u, Cloud.Url, StringComparison.OrdinalIgnoreCase)) { Cloud.Logout(); Cloud.Url = u; }
-            entry.Text = u;
-            Refresh();
-            box.IsVisible = false;
-            changed?.Invoke();
-        };
-        return Stack(8, head, box);
-    }
-}
-
-/// <summary>Đăng nhập tài khoản SmartAI: chỉ Tài khoản (số điện thoại / email) + Mật khẩu + Đăng nhập.</summary>
+/// <summary>
+/// Đăng nhập tài khoản SmartAI (kiểu SuperVMS): chọn Số điện thoại | Email → tài khoản + mật khẩu → Đăng nhập.
+/// Không cần nhập địa chỉ máy chủ tài khoản — địa chỉ SmartAI Cloud gắn sẵn trong app (Cloud.Url).
+/// </summary>
 public class CloudLoginPage : ContentPage
 {
+    private string _kind;
+    private readonly List<Button> _kindButtons = new();
+    private readonly Label _accountLabel = Ui.Caption("");
     private readonly Entry _account;
-    private readonly Entry _pass = Ui.Input("Mật khẩu", password: true);
+    private readonly Entry _pass = Ui.Input(password: true);
     private readonly Label _error = Ui.Error();
+    private readonly Label _info = Ui.Info();
     private readonly Button _login = Ui.Main("Đăng nhập");
 
     public CloudLoginPage(string? account = null, string? info = null)
     {
-        BackgroundColor = App.Bg;
-        NavigationPage.SetHasNavigationBar(this, false);
-        _account = Ui.Input("Số điện thoại hoặc email", Keyboard.Email, text: account ?? Cloud.Account);
+        Ui.Setup(this);
+        var acc = account ?? Cloud.Account;
+        _kind = acc.Contains('@') ? "email" : "phone";
+        _account = Ui.Input(text: acc);
         _login.Clicked += async (_, _) => await Ui.Busy(_login, "Đang đăng nhập...", _error, LoginAsync);
         _pass.Completed += async (_, _) => await Ui.Busy(_login, "Đang đăng nhập...", _error, LoginAsync);
+        if (!string.IsNullOrEmpty(info)) { _info.Text = info; _info.IsVisible = true; }
 
-        var show = new CheckBox { Color = Ui.Primary };
-        show.CheckedChanged += (_, e) => _pass.IsPassword = !e.Value;
+        var tabs = Ui.Tabs(new[] { ("phone", "Số điện thoại"), ("email", "Email") }, () => _kind, k => { _kind = k; Apply(); }, _kindButtons);
 
-        var register = Ui.Link("Đăng ký tài khoản");
-        register.Clicked += (_, _) => App.Show(new VerifyPage("register"));
-        var forgot = Ui.Link("Quên mật khẩu?");
-        forgot.Clicked += (_, _) => App.Show(new VerifyPage("reset"));
-        var server = Ui.Link("Đăng nhập bằng IP Máy chủ");
+        var register = Ui.LinkButton("Đăng ký tài khoản");
+        register.HorizontalOptions = LayoutOptions.Start;
+        register.Clicked += (_, _) => App.Show(new VerifyPage("register", _kind));
+        var forgot = Ui.LinkButton("Quên mật khẩu?");
+        forgot.HorizontalOptions = LayoutOptions.End;
+        forgot.Clicked += (_, _) => App.Show(new VerifyPage("reset", _kind));
+        var links = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, Children = { register, Ui.Col(forgot, 1) } };
+
+        var form = Ui.Stack(14,
+            tabs,
+            Ui.Stack(6, _accountLabel, Ui.Box(_account)),
+            Ui.Field("Mật khẩu", _pass, Ui.Eye(_pass)),
+            _info, _error,
+            _login,
+            links);
+
+        var server = Ui.LinkButton("Đăng nhập bằng IP máy chủ", 15);
+        server.FontAttributes = FontAttributes.Bold;
+        server.HorizontalOptions = LayoutOptions.Center;
         server.Clicked += (_, _) => { Cloud.Mode = "server"; App.Show(new ConnectPage()); };
 
-        var infoLabel = new Label { Text = info ?? "", TextColor = Ui.OkText, FontSize = 13, IsVisible = !string.IsNullOrEmpty(info) };
-        var form = Ui.Stack(10,
-            infoLabel,
-            Ui.Caption("Tài khoản"), _account,
-            Ui.Caption("Mật khẩu"), _pass,
-            new HorizontalStackLayout { Spacing = 4, Children = { show, new Label { Text = "Hiện mật khẩu", TextColor = Ui.Muted, FontSize = 13, VerticalOptions = LayoutOptions.Center } } },
-            _error, _login,
-            new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, Children = { register, Col(forgot, 1) } });
-
-        Content = Ui.Screen(
-            Ui.Logo(),
-            new Label { Text = "SmartAI", FontSize = 30, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, HorizontalOptions = LayoutOptions.Center },
-            new Label { Text = "Đăng nhập tài khoản SmartAI", FontSize = 15, TextColor = Ui.Muted, HorizontalOptions = LayoutOptions.Center, Margin = new Thickness(0, 0, 0, 8) },
+        Content = Ui.Screen(new Thickness(22, 44, 22, 20),
+            Ui.Brand("Đăng nhập bằng số điện thoại hoặc email"),
+            new BoxView { HeightRequest = 6, Color = Colors.Transparent },
             Ui.CardOf(form),
-            Ui.CloudUrlEditor(),
-            server);
+            server,
+            Ui.Footer(() => new CloudLoginPage()));
+        Apply();
     }
 
-    private static View Col(View v, int col) { Grid.SetColumn(v, col); return v; }
+    private bool IsEmail => _kind == "email";
+
+    private void Apply()
+    {
+        _accountLabel.Text = IsEmail ? "Email" : "Số điện thoại";
+        _account.Keyboard = IsEmail ? Keyboard.Email : Keyboard.Telephone;
+        _error.IsVisible = false;
+    }
 
     private async Task LoginAsync()
     {
+        _info.IsVisible = false;
         var acc = (_account.Text ?? "").Trim();
-        if (acc.Length == 0) throw new Exception("Nhập số điện thoại hoặc email đã đăng ký.");
+        if (acc.Length == 0) throw new Exception(IsEmail ? "Nhập email đã đăng ký." : "Nhập số điện thoại đã đăng ký.");
+        if (IsEmail && !acc.Contains('@')) throw new Exception("Email không hợp lệ.");
+        if (!IsEmail && acc.Contains('@')) throw new Exception("Số điện thoại không hợp lệ (vd. 0912345678) — hoặc chọn “Email”.");
         if (string.IsNullOrEmpty(_pass.Text)) throw new Exception("Nhập mật khẩu.");
+        if (!Cloud.UrlConfigured) throw new Exception(Cloud.NotReadyMessage);
         var r = await Cloud.CallAsync(HttpMethod.Post, "/api/login", new { account = acc, password = _pass.Text });
-        Cloud.Token = Cloud.Str(r, "token") ?? throw new Exception("SmartAI Cloud không trả phiên đăng nhập.");
+        Cloud.Token = Cloud.Str(r, "token") ?? throw new Exception("Dịch vụ tài khoản không trả phiên đăng nhập — thử lại.");
         if (r.TryGetProperty("user", out var u)) Cloud.SaveUser(u);
         Cloud.Mode = "cloud";
         Cloud.ResumeHome = false;
@@ -215,27 +89,27 @@ public class CloudLoginPage : ContentPage
 
 /// <summary>
 /// Đăng ký (register) / Quên mật khẩu (reset) / Liên kết số điện thoại – email (link):
-/// mã đồ hoạ → "Lấy mã" OTP (đếm ngược gửi lại) → mã OTP → mật khẩu + nhập lại.
+/// Số điện thoại | Email → mã đồ hoạ → "Lấy mã" OTP (đếm ngược gửi lại) → mã OTP → mật khẩu + nhập lại.
 /// Số điện thoại khi SmartAI Cloud chưa bật SMS: chỉ cần mã đồ hoạ (số chưa được xác minh — app nói rõ).
 /// </summary>
 public class VerifyPage : ContentPage
 {
     private readonly string _mode;
-    private string _kind = "phone";
+    private string _kind;
     private readonly List<Button> _kindButtons = new();
     private readonly Label _targetLabel = Ui.Caption("");
-    private readonly Entry _target = Ui.Input("");
-    private readonly Image _captchaImg = new() { WidthRequest = 150, HeightRequest = 54, BackgroundColor = Colors.White, Aspect = Aspect.Fill };
-    private readonly Entry _captcha = Ui.Input("Mã đồ hoạ");
+    private readonly Entry _target = Ui.Input();
+    private readonly Image _captchaImg = new() { WidthRequest = 112, HeightRequest = 42, Aspect = Aspect.Fill };
+    private readonly Entry _captcha = Ui.Input();
     private readonly View _captchaRow;
-    private readonly Entry _otp = Ui.Input("Mã OTP 6 số", Keyboard.Numeric);
-    private readonly Button _send = new() { Text = "Lấy mã", BackgroundColor = Color.FromArgb("#162C60"), TextColor = Colors.White, CornerRadius = 10, HeightRequest = 48, FontSize = 14, WidthRequest = 130 };
+    private readonly Entry _otp = Ui.Input(kb: Keyboard.Numeric);
+    private readonly Button _send = new() { Text = "Lấy mã", Background = Ui.MainBrush, TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 11, HeightRequest = 42, FontSize = 14, MinimumWidthRequest = 104, Padding = new Thickness(12, 0) };
     private readonly View _otpRow;
-    private readonly Entry _pass = Ui.Input("Mật khẩu (8–32 ký tự, chữ + số)", password: true);
-    private readonly Entry _pass2 = Ui.Input("Nhập lại mật khẩu", password: true);
+    private readonly Entry _pass = Ui.Input(password: true);
+    private readonly Entry _pass2 = Ui.Input(password: true);
     private readonly View _passBox;
     private readonly Label _note = Ui.Note();
-    private readonly Label _info = new() { TextColor = Ui.OkText, FontSize = 13, IsVisible = false };
+    private readonly Label _info = Ui.Info();
     private readonly Label _error = Ui.Error();
     private readonly Button _submit;
     private string? _captchaId;
@@ -243,43 +117,45 @@ public class VerifyPage : ContentPage
     // Khả năng của SmartAI Cloud (GET /api/hello)
     private bool _hello, _email = true, _sms, _phoneWithoutSms;
 
-    public VerifyPage(string mode)
+    public VerifyPage(string mode, string kind = "phone")
     {
         _mode = mode;
-        BackgroundColor = App.Bg;
-        NavigationPage.SetHasNavigationBar(this, false);
+        _kind = kind == "email" ? "email" : "phone";
+        Ui.Setup(this);
         string title = mode switch { "reset" => "Quên mật khẩu", "link" => "Liên kết SĐT / email", _ => "Đăng ký tài khoản" };
         _submit = Ui.Main(mode switch { "reset" => "Đặt lại mật khẩu", "link" => "Liên kết", _ => "Đăng ký" });
         _submit.Clicked += async (_, _) => await Ui.Busy(_submit, "Đang xử lý...", _error, SubmitAsync);
         _send.Clicked += async (_, _) => await SendAsync();
         _otp.MaxLength = 6;
         _captcha.MaxLength = 6;
+        _otp.Placeholder = "6 chữ số";
 
+        // Mã đồ hoạ: bấm ảnh để đổi mã.
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) => await LoadCaptchaAsync();
-        _captchaImg.GestureRecognizers.Add(tap);
-        var refresh = new Button { Text = "↻", FontSize = 18, WidthRequest = 44, HeightRequest = 48, CornerRadius = 10, Padding = 0, BackgroundColor = Color.FromArgb("#162C60"), TextColor = Colors.White };
-        refresh.Clicked += async (_, _) => await LoadCaptchaAsync();
-        var capGrid = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
-        capGrid.Add(_captcha, 0, 0); capGrid.Add(new Border { StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 6 }, Content = _captchaImg }, 1, 0); capGrid.Add(refresh, 2, 0);
-        _captchaRow = Ui.Stack(6, Ui.Caption("Mã đồ hoạ (bấm ảnh để đổi mã)"), capGrid);
+        var capBox = new Border
+        {
+            StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 9 }, BackgroundColor = Color.FromArgb("#E8EEF9"),
+            Margin = new Thickness(0, 4), Content = _captchaImg, VerticalOptions = LayoutOptions.Center,
+        };
+        capBox.GestureRecognizers.Add(tap);
+        _captchaRow = Ui.Field("Mã đồ hoạ (bấm ảnh để đổi mã)", _captcha, capBox);
+        _otpRow = Ui.Field("Mã xác thực OTP", _otp, _send);
 
-        var otpGrid = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
-        otpGrid.Add(_otp, 0, 0); otpGrid.Add(_send, 1, 0);
-        _otpRow = Ui.Stack(6, Ui.Caption("Mã xác thực OTP"), otpGrid);
-
-        _passBox = Ui.Stack(6, Ui.Caption(mode == "reset" ? "Mật khẩu mới" : "Mật khẩu"), _pass, _pass2);
+        _passBox = Ui.Stack(14,
+            Ui.Field(mode == "reset" ? "Mật khẩu mới" : "Mật khẩu", _pass, Ui.Eye(_pass, _pass2)),
+            Ui.Field("Nhập lại mật khẩu", _pass2));
         _passBox.IsVisible = mode != "link";
 
-        var seg = Ui.Segments(new[] { ("phone", "Số điện thoại"), ("email", "Email") }, () => _kind, k => { _kind = k; Apply(); }, _kindButtons);
+        var tabs = Ui.Tabs(new[] { ("phone", "Số điện thoại"), ("email", "Email") }, () => _kind, k => { _kind = k; Apply(); }, _kindButtons);
 
-        var form = Ui.Stack(10, seg, _targetLabel, _target, _captchaRow, _otpRow, _passBox, _note, _info, _error, _submit);
+        var form = Ui.Stack(14, tabs, Ui.Stack(6, _targetLabel, Ui.Box(_target)), _captchaRow, _otpRow, _passBox, _note, _info, _error, _submit);
         var views = new List<View> { Ui.TopBar(title, Back), Ui.CardOf(form) };
-        if (mode != "link") views.Add(Ui.CloudUrlEditor(async () => { _hello = false; await LoadHelloAsync(); await LoadCaptchaAsync(); }));
         if (mode == "register")
         {
-            var toLogin = Ui.Link("Đã có tài khoản? Đăng nhập");
-            toLogin.Clicked += (_, _) => App.Show(new CloudLoginPage());
+            var toLogin = Ui.LinkButton("Đã có tài khoản? Đăng nhập", 15);
+            toLogin.HorizontalOptions = LayoutOptions.Center;
+            toLogin.Clicked += (_, _) => Back();
             views.Add(toLogin);
         }
         Content = Ui.Screen(views.ToArray());
@@ -314,7 +190,6 @@ public class VerifyPage : ContentPage
             "link" => IsEmail ? "Email cần liên kết" : "Số điện thoại cần liên kết",
             _ => IsEmail ? "Email" : "Số điện thoại",
         };
-        _target.Placeholder = IsEmail ? "ten@gmail.com" : "0912345678";
         _target.Keyboard = IsEmail ? Keyboard.Email : Keyboard.Telephone;
 
         string note = "";
@@ -322,11 +197,11 @@ public class VerifyPage : ContentPage
         _otpRow.IsVisible = !PhoneNoSms;
         if (PhoneNoSms)
         {
-            if (_mode == "reset") { note = "SmartAI Cloud chưa bật gửi SMS nên không đặt lại mật khẩu bằng số điện thoại được — chọn “Email” và nhập email đã liên kết với tài khoản."; canSubmit = false; }
-            else if (!_phoneWithoutSms) { note = "SmartAI Cloud chưa bật gửi SMS — hãy dùng email."; canSubmit = false; }
-            else note = "SmartAI Cloud chưa bật gửi SMS: chỉ cần nhập mã đồ hoạ, KHÔNG có mã OTP. Số điện thoại sẽ chưa được xác minh — nên liên kết thêm email (Tài khoản → Liên kết) để lấy lại mật khẩu khi quên.";
+            if (_mode == "reset") { note = "Chưa hỗ trợ gửi SMS nên không đặt lại mật khẩu bằng số điện thoại được — chọn “Email” và nhập email đã liên kết với tài khoản."; canSubmit = false; }
+            else if (!_phoneWithoutSms) { note = "Chưa hỗ trợ gửi SMS — hãy dùng email."; canSubmit = false; }
+            else note = "Chưa hỗ trợ gửi SMS: chỉ cần nhập mã đồ hoạ, KHÔNG có mã OTP. Số điện thoại sẽ chưa được xác minh — nên liên kết thêm email (Tài khoản → Liên kết) để lấy lại mật khẩu khi quên.";
         }
-        else if (IsEmail && _hello && !_email) note = "SmartAI Cloud chưa cấu hình gửi email — liên hệ quản trị.";
+        else if (IsEmail && _hello && !_email) note = "Chưa hỗ trợ gửi email — liên hệ người cung cấp dịch vụ.";
         else if (IsEmail) note = "Mã OTP sẽ được gửi tới email này (kiểm tra cả thư mục Spam).";
         else note = "Mã OTP sẽ được gửi qua SMS tới số điện thoại này.";
         _note.Text = note; _note.IsVisible = note.Length > 0;
@@ -351,7 +226,7 @@ public class VerifyPage : ContentPage
 
     private async Task LoadCaptchaAsync()
     {
-        if (!Cloud.UrlConfigured) { ShowError("Chưa nhập “Địa chỉ SmartAI Cloud” — bấm ⚙ bên dưới để nhập."); return; }
+        if (!Cloud.UrlConfigured) return;   // báo "chưa sẵn sàng" khi người dùng bấm gửi
         try
         {
             var r = await Cloud.CallAsync(HttpMethod.Get, "/api/captcha");
@@ -363,7 +238,7 @@ public class VerifyPage : ContentPage
             _captcha.Text = "";
         }
         catch (CloudException ex) { ShowError(ex.Message); }
-        catch (FormatException) { ShowError("Mã đồ hoạ lỗi — bấm ↻ để lấy lại."); }
+        catch (FormatException) { ShowError("Mã đồ hoạ lỗi — bấm vào ảnh để lấy lại."); }
     }
 
     private void ShowError(string msg) { _error.Text = msg; _error.IsVisible = true; }
@@ -374,6 +249,7 @@ public class VerifyPage : ContentPage
     {
         if (_countdown > 0 || !_send.IsEnabled) return;
         _error.IsVisible = false; _info.IsVisible = false;
+        if (!Cloud.UrlConfigured) { ShowError(Cloud.NotReadyMessage); return; }
         if (Target().Length == 0) { ShowError(IsEmail ? "Nhập email." : "Nhập số điện thoại."); return; }
         if (IsEmail != Target().Contains('@')) { ShowError(IsEmail ? "Email không hợp lệ." : "Số điện thoại không hợp lệ (vd. 0912345678)."); return; }
         if (string.IsNullOrWhiteSpace(_captcha.Text)) { ShowError("Nhập mã đồ hoạ trước khi lấy mã OTP."); return; }
@@ -404,12 +280,12 @@ public class VerifyPage : ContentPage
     private void StartCountdown(int seconds)
     {
         _countdown = seconds;
-        _send.IsEnabled = false; _send.Text = $"Gửi lại ({_countdown}s)";
+        _send.IsEnabled = false; _send.Text = $"{_countdown}s";
         Dispatcher.StartTimer(TimeSpan.FromSeconds(1), () =>
         {
             _countdown--;
-            if (_countdown <= 0) { _send.IsEnabled = true; _send.Text = "Gửi lại mã"; return false; }
-            _send.Text = $"Gửi lại ({_countdown}s)";
+            if (_countdown <= 0) { _send.IsEnabled = true; _send.Text = "Gửi lại"; return false; }
+            _send.Text = $"{_countdown}s";
             return true;
         });
     }
@@ -417,6 +293,7 @@ public class VerifyPage : ContentPage
     private async Task SubmitAsync()
     {
         _info.IsVisible = false;
+        if (!Cloud.UrlConfigured) throw new Exception(Cloud.NotReadyMessage);
         var t = Target();
         if (t.Length == 0) throw new Exception(IsEmail ? "Nhập email." : "Nhập số điện thoại.");
         if (IsEmail != t.Contains('@')) throw new Exception(IsEmail ? "Email không hợp lệ." : "Số điện thoại không hợp lệ (vd. 0912345678).");
@@ -481,8 +358,7 @@ public class HomesPage : ContentPage
 
     public HomesPage()
     {
-        BackgroundColor = App.Bg;
-        NavigationPage.SetHasNavigationBar(this, false);
+        Ui.Setup(this);
         var accountBtn = new Button { Text = "👤", FontSize = 20, WidthRequest = 46, HeightRequest = 46, CornerRadius = 23, Padding = 0, BackgroundColor = Color.FromArgb("#162C60"), TextColor = Colors.White };
         accountBtn.Clicked += (_, _) => App.Show(new AccountPage());
         var add = Ui.Main("+ Thêm nhà");
@@ -490,13 +366,13 @@ public class HomesPage : ContentPage
 
         var content = new VerticalStackLayout
         {
-            Padding = new Thickness(20, 40, 20, 30), Spacing = 12,
+            Padding = new Thickness(20, 36, 20, 24), Spacing = 12,
             Children =
             {
                 Ui.TopBar("Nhà của tôi", null, accountBtn),
                 new Label { Text = Cloud.DisplayName, TextColor = Ui.Muted, FontSize = 13, Margin = new Thickness(0, -10, 0, 4) },
                 _status, _list, add,
-                Ui.Note("Mỗi nhà là một SmartHome AI Server (IP Local / IP Public / DDNS + cổng). Danh sách lưu trong tài khoản SmartAI, đăng nhập trên điện thoại khác sẽ thấy ngay. Lần đầu mở một nhà, đăng nhập tài khoản của Server đó trên màn hình web như bình thường."),
+                Ui.Note("Mỗi nhà là một SmartHome AI Server (IP máy chủ + cổng). Danh sách lưu trong tài khoản SmartAI, đăng nhập trên điện thoại khác sẽ thấy ngay. Lần đầu mở một nhà, đăng nhập tài khoản của Server đó trên màn hình web như bình thường."),
             },
         };
         _refresh = new RefreshView { Content = new ScrollView { Content = content }, RefreshColor = Ui.Primary };
@@ -525,7 +401,7 @@ public class HomesPage : ContentPage
         }
         catch (CloudException ex)
         {
-            _status.Text = $"Không tải được danh sách từ SmartAI Cloud — đang hiện bản lưu trên điện thoại.\n{ex.Message}";
+            _status.Text = $"Không tải được danh sách — đang hiện bản lưu trên điện thoại.\n{ex.Message}";
             _status.TextColor = Ui.ErrorText; _status.IsVisible = true;
         }
     }
@@ -537,8 +413,8 @@ public class HomesPage : ContentPage
         {
             _list.Children.Add(Ui.CardOf(Ui.Stack(8,
                 new Label { Text = "Chưa có nhà nào", TextColor = Colors.White, FontSize = 17, FontAttributes = FontAttributes.Bold },
-                Ui.Note("Bấm “+ Thêm nhà” và nhập IP / DDNS + cổng của SmartHome AI Server."))));
-            // Đã từng kết nối bằng IP Máy chủ → gợi ý thêm luôn máy chủ đó.
+                Ui.Note("Bấm “+ Thêm nhà” và nhập IP máy chủ + cổng của SmartHome AI Server."))));
+            // Đã từng đăng nhập bằng IP máy chủ → gợi ý thêm luôn máy chủ đó.
             if (ServerConfig.IsConfigured)
             {
                 var cur = new CloudHome { Name = "Nhà của tôi", Type = ServerConfig.Type, Host = ServerConfig.Host, Port = ServerConfig.Port, Https = ServerConfig.Https };
@@ -568,7 +444,7 @@ public class HomesPage : ContentPage
         };
         var info = Ui.Stack(2,
             new Label { Text = "⌂  " + h.Name, TextColor = Colors.White, FontSize = 17, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.TailTruncation },
-            new Label { Text = $"{h.TypeLabel} · {h.Address}{(h.UseHttps ? " · 🔒 HTTPS" : "")}", TextColor = Ui.Muted, FontSize = 13 });
+            new Label { Text = $"{h.Address}{(h.UseHttps ? " · 🔒 HTTPS" : "")}", TextColor = Ui.Muted, FontSize = 13 });
         var g = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
         g.Add(info, 0, 0); g.Add(edit, 1, 0); g.Add(del, 2, 0);
         var card = Ui.CardOf(g);
@@ -586,47 +462,36 @@ public class HomesPage : ContentPage
         _status.Text = $"Đang kết nối {h.Name} ({h.Address})..."; _status.TextColor = Ui.Muted; _status.IsVisible = true;
         try
         {
-            await ConnectPage.PingAsync(h.Host, h.Port, h.UseHttps);
+            await SmartHomeServer.PingAsync(h.Host, h.Port, h.UseHttps);
             Cloud.OpenHome(h);
         }
         catch (Exception ex)
         {
             _status.IsVisible = false;
-            if (await DisplayAlertAsync("Không kết nối được",
-                    $"Không kết nối được {h.Name} ({h.Address}). Kiểm tra điện thoại cùng Wi-Fi (IP Local) hoặc đã mở port (IP Public / DDNS) và Server đang chạy.\n({ex.Message})",
-                    "Vẫn mở", "Hủy"))
+            if (await DisplayAlertAsync("Không kết nối được", $"{ex.Message}", "Vẫn mở", "Hủy"))
                 Cloud.OpenHome(h);
         }
         finally { _opening = false; }
     }
 }
 
-/// <summary>Thêm / sửa một nhà: tên + IP Local / IP Public / DDNS + cổng + HTTPS.</summary>
+/// <summary>Thêm / sửa một nhà: tên + IP máy chủ + cổng (app tự dò http / https).</summary>
 public class HomeEditPage : ContentPage
 {
     private readonly CloudHome? _home;
     private readonly List<CloudHome> _all;
-    private string _type;
-    private readonly List<Button> _typeButtons = new();
     private readonly Entry _name, _host, _port;
-    private readonly Label _hostLabel = Ui.Caption("");
-    private readonly CheckBox _https;
     private readonly Label _error = Ui.Error();
-    private readonly Label _ok = new() { TextColor = Ui.OkText, FontSize = 13, IsVisible = false };
+    private readonly Label _ok = Ui.Info();
 
     public HomeEditPage(CloudHome? home, List<CloudHome> all)
     {
         _home = home; _all = all;
-        BackgroundColor = App.Bg;
-        NavigationPage.SetHasNavigationBar(this, false);
-        _type = home?.Type ?? "local_ip";
-        _name = Ui.Input("Vd. Nhà Hà Nội", text: home?.Name);
-        _host = Ui.Input("", Keyboard.Url, text: home?.Host);
-        _port = Ui.Input("5090", Keyboard.Numeric, text: (home?.Port ?? 5090).ToString());
-        _https = new CheckBox { IsChecked = home?.Https ?? false, Color = Ui.Primary };
-
-        var seg = Ui.Segments(new[] { ("local_ip", "IP Local"), ("public_ip", "IP Public"), ("ddns", "DDNS") }, () => _type, k => { _type = k; ApplyType(); }, _typeButtons);
-        ApplyType();
+        Ui.Setup(this);
+        _name = Ui.Input(text: home?.Name);
+        _host = Ui.Input(kb: Keyboard.Url, text: home?.Host);
+        _port = Ui.Input(kb: Keyboard.Numeric, text: (home?.Port ?? 5090).ToString());
+        _port.MaxLength = 5;
 
         var save = Ui.Main("Lưu");
         save.Clicked += async (_, _) => await Ui.Busy(save, "Đang lưu...", _error, SaveAsync);
@@ -634,18 +499,15 @@ public class HomeEditPage : ContentPage
         test.Clicked += async (_, _) => await Ui.Busy(test, "Đang kiểm tra...", _error, async () =>
         {
             _ok.IsVisible = false;
-            var h = Read();
-            await ConnectPage.PingAsync(h.Host, h.Port, h.UseHttps);
-            _ok.Text = $"Kết nối được SmartHome AI Server {h.Address}."; _ok.IsVisible = true;
+            var h = await DetectAsync(Read(), strict: true);
+            _ok.Text = $"Kết nối được SmartHome AI Server {h.Address}{(h.Https ? " (HTTPS)" : "")}."; _ok.IsVisible = true;
         });
 
-        var form = Ui.Stack(10,
-            Ui.Caption("Tên nhà"), _name,
-            Ui.Caption("Kết nối Server"), seg,
-            _hostLabel, _host,
-            Ui.Caption("Port"), _port,
-            new HorizontalStackLayout { Spacing = 4, Children = { _https, new Label { Text = "HTTPS (cổng 8443 hoặc qua nginx)", TextColor = Ui.Muted, FontSize = 13, VerticalOptions = LayoutOptions.Center } } },
-            _ok, _error, test, save);
+        var srv = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new(new GridLength(2, GridUnitType.Star)), new(GridLength.Star) } };
+        srv.Add(Ui.Field("IP máy chủ", _host), 0, 0);
+        srv.Add(Ui.Field("Port", _port), 1, 0);
+
+        var form = Ui.Stack(14, Ui.Field("Tên nhà", _name), srv, _ok, _error, test, save);
         Content = Ui.Screen(Ui.TopBar(home == null ? "Thêm nhà" : "Sửa nhà", Back), Ui.CardOf(form),
             Ui.Note("Mật khẩu của SmartHome Server KHÔNG lưu lên SmartAI Cloud — bạn đăng nhập Server trên màn hình web khi mở nhà."));
     }
@@ -653,32 +515,33 @@ public class HomeEditPage : ContentPage
     protected override bool OnBackButtonPressed() { Back(); return true; }
     private static void Back() => App.Show(new HomesPage());
 
-    private void ApplyType()
-    {
-        (_hostLabel.Text, _host.Placeholder) = _type switch
-        {
-            "public_ip" => ("IP Public", "113.161.x.x"),
-            "ddns" => ("Tên miền DDNS", "nhacuatoi.ddns.net"),
-            _ => ("Địa chỉ IP Server trong mạng LAN", "192.168.1.10"),
-        };
-    }
-
     private CloudHome Read()
     {
-        var host = ServerConfig.CleanHost(_host.Text ?? "");
-        if (string.IsNullOrEmpty(host)) throw new Exception("Nhập địa chỉ Server.");
+        var p = ServerConfig.Parse(_host.Text ?? "");
+        if (p.port > 0) _port.Text = p.port.ToString();
+        if (string.IsNullOrEmpty(p.host)) throw new Exception("Nhập IP máy chủ.");
         if (!int.TryParse(_port.Text, out var port) || port is < 1 or > 65535) throw new Exception("Port không hợp lệ (mặc định 5090).");
         var name = (_name.Text ?? "").Trim();
         return new CloudHome
         {
-            Id = _home?.Id ?? "", Name = name.Length == 0 ? host : name, Type = _type, Host = host, Port = port,
-            Https = ServerConfig.UseHttps(port, _https.IsChecked),
+            Id = _home?.Id ?? "", Name = name.Length == 0 ? p.host : name, Type = _home?.Type ?? "local_ip", Host = p.host, Port = port,
+            Https = p.scheme == "https",
         };
+    }
+
+    /// <summary>Tự dò http / https. strict = false: không kết nối được (vd. đang ở ngoài mạng nhà) vẫn lưu với kiểu cũ.</summary>
+    private static async Task<CloudHome> DetectAsync(CloudHome h, bool strict)
+    {
+        try { h.Https = await SmartHomeServer.DetectHttpsAsync(h.Host, h.Port, h.Https ? "https" : ""); }
+        catch when (!strict) { }
+        return h;
     }
 
     private async Task SaveAsync()
     {
         var h = Read();
+        if (_home != null && h.Host == _home.Host && h.Port == _home.Port) h.Https = _home.Https;
+        h = await DetectAsync(h, strict: false);
         var list = _all.Select(x => x.Id == h.Id && h.Id != "" ? h : x).ToList();
         if (_home == null) list.Add(h);
         await Cloud.SaveHomesAsync(list);
@@ -686,7 +549,7 @@ public class HomeEditPage : ContentPage
     }
 }
 
-/// <summary>Tài khoản SmartAI: tên hiển thị, liên kết, đổi mật khẩu, đăng xuất, xoá tài khoản, chuyển sang đăng nhập bằng IP Máy chủ.</summary>
+/// <summary>Tài khoản SmartAI: tên hiển thị, liên kết, đổi mật khẩu, cập nhật phiên bản, đăng xuất, xoá tài khoản, chuyển sang đăng nhập bằng IP máy chủ.</summary>
 public class AccountPage : ContentPage
 {
     private readonly Label _info = new() { TextColor = Colors.White, FontSize = 14, LineHeight = 1.3 };
@@ -694,8 +557,7 @@ public class AccountPage : ContentPage
 
     public AccountPage()
     {
-        BackgroundColor = App.Bg;
-        NavigationPage.SetHasNavigationBar(this, false);
+        Ui.Setup(this);
         ShowInfo(null);
 
         var nick = Ui.Second("Đổi tên hiển thị");
@@ -709,12 +571,13 @@ public class AccountPage : ContentPage
         link.Clicked += (_, _) => App.Show(new VerifyPage("link"));
 
         // Đổi mật khẩu
-        var oldP = Ui.Input("Mật khẩu hiện tại", password: true);
-        var newP = Ui.Input("Mật khẩu mới (8–32 ký tự, chữ + số)", password: true);
-        var newP2 = Ui.Input("Nhập lại mật khẩu mới", password: true);
+        var oldP = Ui.Input(password: true);
+        var newP = Ui.Input(password: true);
+        var newP2 = Ui.Input(password: true);
         var savePass = Ui.Main("Lưu mật khẩu mới");
         var passErr = Ui.Error();
-        var passBox = Ui.Stack(8, oldP, newP, newP2, passErr, savePass);
+        var passBox = Ui.Stack(12, Ui.Field("Mật khẩu hiện tại", oldP, Ui.Eye(oldP)), Ui.Field("Mật khẩu mới (8–32 ký tự, chữ + số)", newP, Ui.Eye(newP, newP2)),
+            Ui.Field("Nhập lại mật khẩu mới", newP2), passErr, savePass);
         passBox.IsVisible = false;
         var passBtn = Ui.Second("Đổi mật khẩu");
         passBtn.Clicked += (_, _) => passBox.IsVisible = !passBox.IsVisible;
@@ -734,6 +597,9 @@ public class AccountPage : ContentPage
             await DisplayAlertAsync("Đổi mật khẩu", "Đã đổi mật khẩu. Các điện thoại khác phải đăng nhập lại.", "OK");
         });
 
+        var update = Ui.Second($"Cập nhật phiên bản (đang dùng {Updater.CurrentVersion})");
+        update.Clicked += (_, _) => App.Show(new UpdatePage(() => new AccountPage()));
+
         var logout = Ui.Second("Đăng xuất");
         logout.Clicked += async (_, _) =>
         {
@@ -742,16 +608,17 @@ public class AccountPage : ContentPage
             App.Show(new CloudLoginPage());
         };
 
-        var toServer = Ui.Second("Chuyển sang đăng nhập bằng IP Máy chủ");
+        var toServer = Ui.Second("Chuyển sang đăng nhập bằng IP máy chủ");
         toServer.Clicked += (_, _) => { Cloud.Mode = "server"; Cloud.ResumeHome = false; App.Show(new ConnectPage()); };
 
         // Xoá tài khoản
-        var delPass = Ui.Input("Nhập mật khẩu để xác nhận", password: true);
+        var delPass = Ui.Input(password: true);
         var delBtn = Ui.Main("Xoá vĩnh viễn tài khoản", Ui.Danger);
         var delErr = Ui.Error();
-        var delBox = Ui.Stack(8, Ui.Note("Xoá tài khoản và toàn bộ thư mục cloud (danh sách nhà, cài đặt). Không thể khôi phục. SmartHome Server ở nhà không bị ảnh hưởng."), delPass, delErr, delBtn);
+        var delBox = Ui.Stack(10, Ui.Note("Xoá tài khoản và toàn bộ dữ liệu trên cloud (danh sách nhà, cài đặt). Không thể khôi phục. SmartHome Server ở nhà không bị ảnh hưởng."),
+            Ui.Field("Nhập mật khẩu để xác nhận", delPass), delErr, delBtn);
         delBox.IsVisible = false;
-        var delToggle = Ui.Link("Xoá tài khoản");
+        var delToggle = Ui.LinkButton("Xoá tài khoản");
         delToggle.TextColor = Ui.ErrorText;
         delToggle.Clicked += (_, _) => delBox.IsVisible = !delBox.IsVisible;
         delBtn.Clicked += async (_, _) => await Ui.Busy(delBtn, "Đang xoá...", delErr, async () =>
@@ -767,7 +634,7 @@ public class AccountPage : ContentPage
             Ui.TopBar("Tài khoản", Back),
             Ui.CardOf(Ui.Stack(8, _info, _error)),
             nick, link, passBtn, passBox,
-            new Label { Text = $"Địa chỉ SmartAI Cloud: {Cloud.Url}\n(đổi ở màn hình đăng nhập sau khi Đăng xuất)", TextColor = Ui.Muted, FontSize = 12 },
+            update,
             logout, toServer, delToggle, delBox);
     }
 

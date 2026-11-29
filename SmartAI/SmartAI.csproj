@@ -16,21 +16,44 @@
 
     <ApplicationTitle>SmartAI</ApplicationTitle>
     <ApplicationId>com.smarthomeai.smartai</ApplicationId>
-    <ApplicationDisplayVersion>1.1.0</ApplicationDisplayVersion>
-    <ApplicationVersion>2</ApplicationVersion>
+    <!-- Cập nhật online so phiên bản này với tag "vX.Y.Z" của GitHub Release (nhớ sửa cả MauiProgram.AppVersion trong App.cs). -->
+    <ApplicationDisplayVersion>1.2.0</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
     <!-- Bản Release xuất file .apk cài trực tiếp -->
     <AndroidPackageFormat Condition="'$(Configuration)' == 'Release'">apk</AndroidPackageFormat>
+
+    <!--
+      Địa chỉ SmartAI Cloud (dịch vụ tài khoản số điện thoại / email) gắn vào app lúc build — người dùng không phải nhập.
+      Truyền khi build: -p:SmartAICloudUrl=https://cloud.ten-mien-cua-ban.vn  (để trống = dùng Cloud.DefaultCloudUrl trong Cloud.cs).
+    -->
+    <SmartAICloudUrl Condition="'$(SmartAICloudUrl)' == ''"></SmartAICloudUrl>
   </PropertyGroup>
 
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" Color="#071330" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#071330" BaseSize="160,160" />
+    <MauiImage Include="Resources\Images\logo.svg" BaseSize="128,128" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
   </ItemGroup>
+
+  <!-- Sinh BuildConfig.CloudUrl từ thuộc tính SmartAICloudUrl (luôn sinh, rỗng nếu không truyền). -->
+  <Target Name="SmartAIGenerateBuildConfig" BeforeTargets="BeforeCompile;CoreCompile">
+    <PropertyGroup>
+      <_SmartAICloudUrlEsc>$([System.String]::Copy('$(SmartAICloudUrl)').Trim().Replace('\', '').Replace('"', ''))</_SmartAICloudUrlEsc>
+      <_SmartAIBuildConfigFile>$(IntermediateOutputPath)SmartAI.BuildConfig.g.cs</_SmartAIBuildConfigFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_SmartAIBuildConfigFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="// &lt;auto-generated /&gt; generated from MSBuild property SmartAICloudUrl (SmartAI.csproj).;namespace SmartAI%3B;internal static class BuildConfig { public const string CloudUrl = &quot;$(_SmartAICloudUrlEsc)&quot;%3B }" />
+    <ItemGroup>
+      <Compile Remove="$(_SmartAIBuildConfigFile)" />
+      <Compile Include="$(_SmartAIBuildConfigFile)" />
+      <FileWrites Include="$(_SmartAIBuildConfigFile)" />
+    </ItemGroup>
+  </Target>
 </Project>

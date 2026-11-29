@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider: chỉ chia sẻ thư mục cache/updates (file .apk bản cập nhật) cho trình cài đặt Android. -->
+<paths>
+  <cache-path name="updates" path="updates/" />
+</paths>

@@ -3,9 +3,19 @@
   <!-- usesCleartextTraffic: Server trong nhà thường chạy http (IP LAN / DDNS) -->
   <application android:allowBackup="true" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round"
                android:supportsRtl="true" android:usesCleartextTraffic="true" android:label="SmartAI"
-               android:hardwareAccelerated="true"></application>
+               android:hardwareAccelerated="true">
+    <!-- Cập nhật online: chia sẻ file .apk đã tải (cache/updates) cho trình cài đặt Android — xem Updater.cs -->
+    <provider android:name="androidx.core.content.FileProvider"
+              android:authorities="${applicationId}.fileprovider"
+              android:exported="false"
+              android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+    </provider>
+  </application>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Cập nhật online: mở trình cài đặt cho file .apk bản mới (người dùng bấm "Cập nhật") -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <!-- Micro: trò chuyện AI / học tiếng Anh bằng giọng nói; Camera: chụp ảnh khuôn mặt cho Database ảnh -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

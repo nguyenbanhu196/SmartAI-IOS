@@ -28,17 +28,26 @@ public sealed class CloudHome
 
 /// <summary>
 /// Chế độ đăng nhập của app + máy khách SmartAI Cloud (máy chủ tài khoản, xem src/SmartAI.Cloud).
-///   Mode "server": nhập IP Local / IP Public / DDNS + Port như trước (ConnectPage).
+///   Mode "server": Tài khoản + Mật khẩu + IP máy chủ + Port (ConnectPage) — app tự đăng nhập Server.
 ///   Mode "cloud":  đăng nhập tài khoản SmartAI (số điện thoại / email) → "Nhà của tôi" (danh sách lưu trên cloud) → chọn nhà.
 /// </summary>
 public static class Cloud
 {
-    /// <summary>Địa chỉ mẫu — người dùng phải sửa thành địa chỉ SmartAI Cloud thật (do quản trị cung cấp).</summary>
-    public const string DefaultUrl = "https://cloud.example.com";
+    /// <summary>
+    /// Địa chỉ SmartAI Cloud (máy chủ tài khoản, src/SmartAI.Cloud) GẮN SẴN trong app — người dùng KHÔNG phải nhập (như SuperVMS).
+    /// Người phát hành điền tên miền SmartAI Cloud thật (vd. "https://cloud.ten-mien-cua-ban.vn") trước khi build,
+    /// hoặc truyền lúc build: dotnet publish ... -p:SmartAICloudUrl=https://cloud.ten-mien-cua-ban.vn (ưu tiên hơn hằng số này).
+    /// Để trống = chưa có dịch vụ tài khoản: màn hình số điện thoại / email vẫn hiện nhưng báo "chưa sẵn sàng".
+    /// </summary>
+    public const string DefaultCloudUrl = "";
+
+    /// <summary>Thông báo khi app chưa được gắn địa chỉ SmartAI Cloud.</summary>
+    public const string NotReadyMessage = "Dịch vụ tài khoản SmartAI chưa sẵn sàng — vui lòng đăng nhập bằng IP máy chủ.";
 
     public static string Mode { get => Preferences.Get("app_mode", "server"); set => Preferences.Set("app_mode", value); }
     public static bool IsCloudMode => Mode == "cloud";
-    public static string Url { get => Preferences.Get("cloud_url", DefaultUrl); set => Preferences.Set("cloud_url", value); }
+    /// <summary>Địa chỉ dùng thật: -p:SmartAICloudUrl (BuildConfig, sinh lúc build) hoặc DefaultCloudUrl.</summary>
+    public static string Url => (string.IsNullOrWhiteSpace(BuildConfig.CloudUrl) ? DefaultCloudUrl : BuildConfig.CloudUrl).Trim().TrimEnd('/');
     public static string Token { get => Preferences.Get("cloud_token", ""); set => Preferences.Set("cloud_token", value); }
     public static string Account { get => Preferences.Get("cloud_account", ""); set => Preferences.Set("cloud_account", value); }
     public static string Nickname { get => Preferences.Get("cloud_nickname", ""); set => Preferences.Set("cloud_nickname", value); }
@@ -47,20 +56,9 @@ public static class Cloud
     public static bool LoggedIn => !string.IsNullOrEmpty(Token);
     public static string DisplayName => string.IsNullOrWhiteSpace(Nickname) ? Account : $"{Nickname} ({Account})";
 
-    /// <summary>Địa chỉ hợp lệ (http/https) và không còn là địa chỉ mẫu.</summary>
+    /// <summary>App đã được gắn địa chỉ SmartAI Cloud hợp lệ (http/https).</summary>
     public static bool UrlConfigured =>
-        Uri.TryCreate(Url, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http") &&
-        !u.Host.Equals(new Uri(DefaultUrl).Host, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Chuẩn hoá địa chỉ người dùng nhập: thêm https:// nếu thiếu, bỏ "/" cuối. null nếu không hợp lệ.</summary>
-    public static string? CleanUrl(string input)
-    {
-        var s = (input ?? "").Trim().TrimEnd('/');
-        if (s.Length == 0) return null;
-        if (!s.Contains("://")) s = "https://" + s;
-        return Uri.TryCreate(s, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http") && !string.IsNullOrEmpty(u.Host)
-            ? $"{u.Scheme}://{u.Authority}{u.AbsolutePath.TrimEnd('/')}" : null;
-    }
+        Uri.TryCreate(Url, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http") && !string.IsNullOrEmpty(u.Host);
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     static readonly JsonSerializerOptions J = new(JsonSerializerDefaults.Web);
@@ -68,14 +66,14 @@ public static class Cloud
     /// <summary>Gọi API SmartAI Cloud. Lỗi → CloudException (Status 0 = không kết nối được).</summary>
     public static async Task<JsonElement> CallAsync(HttpMethod method, string path, object? body = null, bool auth = false)
     {
-        if (!UrlConfigured) throw new CloudException("Chưa nhập “Địa chỉ SmartAI Cloud” — bấm ⚙ ở cuối màn hình để nhập địa chỉ do quản trị cung cấp.", 0);
-        using var req = new HttpRequestMessage(method, Url.TrimEnd('/') + path);
+        if (!UrlConfigured) throw new CloudException(NotReadyMessage, 0);
+        using var req = new HttpRequestMessage(method, Url + path);
         if (body != null) req.Content = JsonContent.Create(body, options: J);
         if (auth) req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
         HttpResponseMessage resp;
         try { resp = await Http.SendAsync(req); }
-        catch (TaskCanceledException) { throw new CloudException("SmartAI Cloud không trả lời — kiểm tra kết nối mạng và địa chỉ SmartAI Cloud.", 0); }
-        catch (HttpRequestException ex) { throw new CloudException($"Không kết nối được SmartAI Cloud ({Url}). Kiểm tra mạng / địa chỉ.\n({ex.Message})", 0); }
+        catch (TaskCanceledException) { throw new CloudException("Dịch vụ tài khoản SmartAI không trả lời — kiểm tra kết nối mạng rồi thử lại.", 0); }
+        catch (HttpRequestException ex) { throw new CloudException($"Không kết nối được dịch vụ tài khoản SmartAI — kiểm tra kết nối mạng (Wi-Fi / 4G).\n({ex.Message})", 0); }
         using (resp)
         {
             var text = await resp.Content.ReadAsStringAsync();
@@ -152,10 +150,12 @@ public static class Cloud
             if (!LoggedIn) return new CloudLoginPage();
             return ResumeHome && ServerConfig.IsConfigured ? new WebPage() : new HomesPage();
         }
+        // "Ghi nhớ" + chưa Đăng xuất → tự đăng nhập lại (lấy phiên mới) rồi mở giao diện.
+        if (ServerConfig.AutoLogin && ServerConfig.Remember && ServerConfig.IsConfigured && ServerConfig.User.Length > 0) return new ConnectPage(autoLogin: true);
         return ServerConfig.IsConfigured ? new WebPage() : new ConnectPage();
     }
 
-    /// <summary>Từ giao diện web quay về: danh sách nhà (chế độ tài khoản) hoặc màn hình nhập Server.</summary>
+    /// <summary>Từ giao diện web quay về: danh sách nhà (chế độ tài khoản) hoặc màn hình đăng nhập máy chủ.</summary>
     public static void BackToStart()
     {
         if (IsCloudMode && LoggedIn) { ResumeHome = false; App.Show(new HomesPage()); }
