@@ -29,12 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Chọn Xcode mới nhất
+      - name: Xcode (mặc định của máy build)
         run: |
-          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          echo "Dùng $XC"
-          sudo xcode-select -s "$XC/Contents/Developer"
+          # Dùng Xcode mặc định GitHub đã cấu hình đầy đủ SDK (một số bản Xcode khác trên runner thiếu SDK macOS → actool lỗi).
+          ls -d /Applications/Xcode*.app || true
+          xcode-select -p
           xcodebuild -version
+          xcrun --find actool
 
       - uses: actions/setup-dotnet@v4
         with:
