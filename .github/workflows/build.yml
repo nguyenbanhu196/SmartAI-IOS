@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "1.2.1"
+  APP_VERSION: "1.2.2"
   SMARTAI_CLOUD_URL: ${{ vars.SMARTAI_CLOUD_URL }}
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -158,6 +158,6 @@ jobs:
             gh release upload $TAG SmartAI_v${APP_VERSION}.ipa SmartAI_v${APP_VERSION}.zip --clobber
           else
             gh release create $TAG --title "SmartAI iOS v${APP_VERSION}" \
-              --notes "App SmartAI v${APP_VERSION} cho iPhone/iPad: SmartAI_v${APP_VERSION}.ipa và SmartAI_v${APP_VERSION}.zip (file .ipa + hướng dẫn cài). Mới: đăng ký / đăng nhập bằng số điện thoại hoặc email ngay trên điện thoại, không cần SmartAI Cloud, không mã đồ hoạ / OTP (giống SuperVMS). Xem README để cài đặt." \
+              --notes "App SmartAI v${APP_VERSION} cho iPhone/iPad: SmartAI_v${APP_VERSION}.ipa và SmartAI_v${APP_VERSION}.zip (file .ipa + hướng dẫn cài). Mới: giao diện SmartAI Home (thiết bị, phòng, năng lượng điện mặt trời, pin lưu trữ), mỗi nhà lưu IP trong nhà + IP Public/DDNS và tự chọn địa chỉ, micro gốc cho Học tiếng Anh / Trợ lý AI, Trợ lý AI trả lời mọi câu hỏi, cổng mặc định 6060. Xem README để cài đặt." \
               SmartAI_v${APP_VERSION}.ipa SmartAI_v${APP_VERSION}.zip
           fi

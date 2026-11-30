@@ -1,0 +1,1052 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0E1116">
+<title>SmartAI Home</title>
+<!--
+  SmartAI Home — giao diện app điện thoại khi đăng nhập bằng số điện thoại / email.
+  Một tệp duy nhất (CSS + JS nhúng) để chạy được từ gói app (file://) trên Android và iOS.
+  Trong app: dữ liệu đi qua cầu nối window.SmartAIBridge → HomeApi (C#) → SmartHome Server của nhà đang chọn.
+  Xem thử trên máy tính: http://<máy chủ>:5090/m/ (dùng phiên đăng nhập web).
+-->
+<style>
+:root{
+  --bg:#0E1116;--bg2:#151a22;--card:rgba(255,255,255,.055);--card2:rgba(255,255,255,.085);--line:rgba(255,255,255,.09);
+  --text:#F3F5F8;--muted:#8E97A6;--faint:#5E6676;--acc:#FF7A1A;--acc2:#FF9A3D;--accSoft:rgba(255,122,26,.16);
+  --blue:#3B8BFF;--green:#22C55E;--yellow:#FBBF24;--red:#F04452;--cyan:#22D3EE;--purple:#A78BFA;
+  --r:22px;--safeT:env(safe-area-inset-top,0px);--safeB:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+body{background:radial-gradient(120% 60% at 0% 0%,#1d2533 0%,transparent 60%),radial-gradient(90% 50% at 100% 30%,#1a1f2b 0%,transparent 60%),var(--bg);background-attachment:fixed}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+svg{display:block}
+.app{max-width:560px;margin:0 auto;min-height:100%;padding:calc(var(--safeT) + 14px) 18px calc(var(--safeB) + 118px)}
+.row{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.grow{flex:1;min-width:0}.wrap{flex-wrap:wrap}
+.muted{color:var(--muted)}.faint{color:var(--faint)}.small{font-size:13px}.tiny{font-size:11.5px}.b{font-weight:650}
+.h1{font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.4px;margin:18px 0 4px}
+.h2{font-size:18px;font-weight:650;margin:22px 0 12px;display:flex;align-items:center;justify-content:space-between}
+.h2 small{font-size:13px;color:var(--muted);font-weight:500}
+.glass{background:var(--card);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.icbtn{width:52px;height:52px;border-radius:18px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);position:relative}
+.icbtn svg{width:24px;height:24px}
+.icbtn .dot{position:absolute;top:11px;right:12px;width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px var(--bg)}
+.avatar{width:52px;height:52px;border-radius:18px;display:grid;place-items:center;font-weight:700;font-size:19px;color:#fff;background:linear-gradient(135deg,#FF9A3D,#FF5E62 55%,#8B5CF6)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:9px 15px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;white-space:nowrap}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:2px 18px 4px}.chips::-webkit-scrollbar{display:none}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.stat{padding:14px 12px;text-align:left}.stat .v{font-size:22px;font-weight:650;margin-top:8px}.stat .v small{font-size:12px;color:var(--muted);font-weight:500;margin-left:2px}.stat .l{font-size:12px;color:var(--muted);margin-top:2px}
+.stat svg{width:22px;height:22px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dev{padding:16px;min-height:168px;display:flex;flex-direction:column;position:relative;overflow:hidden;text-align:left;transition:transform .15s}
+.dev:active{transform:scale(.98)}
+.dev.wide{grid-column:1/-1;min-height:138px}
+.dev .ic{width:30px;height:30px;color:#E8ECF2}.dev .ic svg{width:30px;height:30px}
+.dev.is-on .ic{color:var(--acc)}
+.dev .exp{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:15px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line)}
+.dev .exp svg{width:18px;height:18px}
+.dev .room{color:var(--muted);font-size:14px;margin-top:auto;padding-top:16px}
+.dev .name{font-size:18px;font-weight:600;margin-top:3px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dev .foot{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px;gap:8px}
+.dev .val{font-size:15px;color:var(--text);font-weight:600}.dev .val small{color:var(--muted);font-weight:500}
+.dev.off-line{opacity:.55}
+.dev.is-on::after{content:"";position:absolute;inset:auto -30% -60% auto;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,rgba(255,122,26,.22),transparent 70%);pointer-events:none}
+.tg{width:66px;height:38px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--line);position:relative;flex:none;transition:background .2s}
+.tg i{position:absolute;top:4px;left:4px;width:28px;height:28px;border-radius:50%;background:#3a414d;transition:all .22s;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.tg.on{background:rgba(255,122,26,.22);border-color:rgba(255,122,26,.4)}.tg.on i{left:32px;background:var(--acc);box-shadow:0 0 14px rgba(255,122,26,.65)}
+.tg.busy{opacity:.6}
+.scene{padding:14px 16px;min-width:150px;text-align:left}.scene .e{font-size:22px}.scene .n{font-weight:600;margin-top:8px;font-size:15px}.scene .s{font-size:12px;color:var(--muted)}
+.scenes{display:flex;gap:10px;overflow-x:auto;margin:0 -18px;padding:0 18px 4px;scrollbar-width:none}.scenes::-webkit-scrollbar{display:none}
+/* Thanh điều hướng */
+.nav{position:fixed;left:0;right:0;bottom:0;padding:0 18px calc(var(--safeB) + 14px);display:flex;gap:12px;align-items:center;justify-content:center;pointer-events:none;z-index:20}
+.nav .pill{pointer-events:auto;flex:1;max-width:420px;height:74px;border-radius:999px;background:linear-gradient(180deg,#FF8A2B,#FF6A00);display:flex;align-items:center;justify-content:space-around;padding:0 10px;box-shadow:0 12px 30px rgba(255,106,0,.35)}
+.nav .pill button{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;color:rgba(255,255,255,.85)}
+.nav .pill button.on{background:rgba(255,255,255,.22);color:#fff}
+.nav .pill svg{width:26px;height:26px}
+.nav .plus{pointer-events:auto;width:74px;height:74px;border-radius:50%;background:#fff;color:var(--acc);display:grid;place-items:center;box-shadow:0 12px 30px rgba(0,0,0,.35);flex:none}
+.nav .plus svg{width:30px;height:30px}
+/* Trang con (chi tiết thiết bị, pin, AI…) */
+.sheet{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;padding:calc(var(--safeT) + 14px) 18px calc(var(--safeB) + 30px);animation:slide .22s ease-out}
+.sheet .inner{max-width:560px;margin:0 auto}
+@keyframes slide{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.topbar .t{font-size:21px;font-weight:600;text-align:center;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:6px;gap:4px}
+.seg button{flex:1;white-space:nowrap;padding:12px 6px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:16px;color:var(--muted)}
+.seg button.on{background:rgba(255,255,255,.12);color:var(--text);font-weight:600}
+.seg svg{width:19px;height:19px}
+.lamp{height:330px;display:flex;justify-content:center;align-items:flex-start;position:relative}
+.ctl{display:flex;gap:12px;align-items:stretch;margin-top:6px}
+.pbtn{width:74px;height:74px;border-radius:24px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);flex:none}
+.pbtn svg{width:30px;height:30px}.pbtn.on{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 8px 24px rgba(255,122,26,.4)}
+.slider{flex:1;height:74px;border-radius:24px;background:var(--card);border:1px solid var(--line);position:relative;overflow:hidden;touch-action:none}
+.slider .fill{position:absolute;inset:6px auto 6px 6px;border-radius:19px;background:rgba(255,255,255,.18);min-width:40px}
+.slider .lbl{position:absolute;left:22px;top:50%;transform:translateY(-50%);font-size:19px;font-weight:650}
+.slider .ico{position:absolute;right:20px;top:50%;transform:translateY(-50%)}.slider .ico svg{width:26px;height:26px}
+.list{display:flex;flex-direction:column;gap:10px}
+.item{padding:16px 18px;display:flex;align-items:center;gap:14px;text-align:left;width:100%}
+.item .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--card2);flex:none}.item .ic svg{width:22px;height:22px}
+.item .t{font-weight:600;font-size:15.5px}.item .s{color:var(--muted);font-size:13px;margin-top:2px}
+.item .chev{color:var(--faint)}.item .chev svg{width:18px;height:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:50px;padding:0 20px;border-radius:16px;background:var(--card2);border:1px solid var(--line);font-weight:600;font-size:15px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.full{width:100%}.btn.sm{height:38px;padding:0 14px;border-radius:12px;font-size:13.5px}
+.btn.danger{color:#ff8a94}
+.btn svg{width:18px;height:18px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.field label{font-size:13px;color:var(--muted)}
+.input{height:52px;border-radius:15px;border:1px solid var(--line);background:rgba(255,255,255,.05);padding:0 16px;outline:none;width:100%}
+.input:focus{border-color:var(--acc)}
+.note{font-size:13px;color:var(--muted);line-height:1.45}
+.err{color:#ff9aa3;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.empty{text-align:center;padding:34px 22px}.empty .big{font-size:54px}.empty h3{margin:12px 0 6px;font-size:20px}
+.toast{position:fixed;left:50%;bottom:calc(var(--safeB) + 104px);transform:translateX(-50%);background:#232a36;border:1px solid var(--line);color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;z-index:90;max-width:88%;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:fade .2s}
+@keyframes fade{from{opacity:0;transform:translate(-50%,8px)}}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:flex;align-items:flex-end;justify-content:center}
+.modal .box{width:100%;max-width:560px;background:#171c25;border-top-left-radius:26px;border-top-right-radius:26px;padding:22px 18px calc(var(--safeB) + 18px);border:1px solid var(--line);animation:up .2s}
+@keyframes up{from{transform:translateY(40px)}}
+.modal h3{margin:0 0 6px;font-size:19px}
+.skel{background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.09),rgba(255,255,255,.04));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:var(--r)}
+@keyframes sk{to{background-position:-200% 0}}
+/* Điều hòa */
+.dial{position:relative;width:280px;height:280px;margin:6px auto 0}
+.dial .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dial .c small{color:var(--muted);letter-spacing:2px;font-size:12px;font-weight:600}
+.dial .c b{font-size:64px;font-weight:600;line-height:1}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{padding:16px 8px;border-radius:20px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13.5px}
+.tile svg{width:24px;height:24px}.tile.on{background:linear-gradient(135deg,#FF9A3D,#FF6A00);border-color:transparent;color:#fff;font-weight:600}
+.pm{width:58px;height:58px;border-radius:20px;background:var(--card);border:1px solid var(--line);font-size:28px;display:grid;place-items:center}
+/* Năng lượng */
+.hero{padding:16px 16px 12px;position:relative;overflow:hidden}
+.hero .live{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 10px;border-radius:999px;background:rgba(34,197,94,.14);color:#4ade80;font-weight:600}
+.hero .live i{width:7px;height:7px;border-radius:50%;background:#4ade80;animation:pulse 1.4s infinite}
+.hero .live.est{background:rgba(251,191,36,.14);color:#fbbf24}.hero .live.est i{background:#fbbf24}
+@keyframes pulse{50%{opacity:.3}}
+.flowlbl{position:absolute;font-size:12px;color:var(--muted);line-height:1.25}.flowlbl b{display:block;color:var(--text);font-size:17px;font-weight:650}
+.flowlbl b small{font-size:11px;color:var(--muted);font-weight:500}
+.flow{stroke-dasharray:6 8;animation:dash 1s linear infinite}.flow.rev{animation-direction:reverse}.flow.idle{animation:none;opacity:.25}
+@keyframes dash{to{stroke-dashoffset:-28}}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.mini .glass{padding:13px 14px;display:flex;gap:11px;align-items:center;text-align:left}
+.mini svg{width:26px;height:26px;flex:none}.mini .t{font-weight:600;font-size:14px}.mini .s{font-size:12px;color:var(--muted)}
+.card{padding:16px}
+.kpis{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.kpi b{font-size:22px;font-weight:650}.kpi b small{font-size:12px;font-weight:500;margin-left:2px}.kpi span{display:block;font-size:12px;color:var(--muted)}
+.op{color:var(--faint);font-size:20px;padding-bottom:16px}
+.price{font-size:13px;padding:6px 10px;border-radius:10px;background:rgba(59,139,255,.14);color:#7cb3ff;font-weight:600}
+.rank{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.rank:last-child{border-bottom:0}
+.rank .ic{width:40px;height:40px;border-radius:12px;background:var(--card2);display:grid;place-items:center;position:relative;flex:none}.rank .ic svg{width:21px;height:21px}
+.rank .ic em{position:absolute;bottom:-4px;right:-4px;width:18px;height:18px;border-radius:50%;font-size:10px;font-style:normal;font-weight:700;display:grid;place-items:center;color:#fff;background:var(--acc)}
+.rank .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}.rank .bar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.social{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.social .e{width:52px;height:52px;border-radius:50%;margin:0 auto 8px;display:grid;place-items:center;background:var(--card2);font-size:24px}
+.social b{font-size:17px}.social small{font-size:11px;color:var(--muted)}
+.batt{display:flex;gap:16px;align-items:center}
+.batt .big{font-size:46px;font-weight:700;color:#34d399}
+.cell{width:110px;height:200px;border-radius:16px;border:2px solid rgba(255,255,255,.18);padding:8px;display:flex;flex-direction:column-reverse;gap:4px;background:rgba(255,255,255,.03);flex:none}
+.cell i{flex:1;border-radius:6px;background:rgba(255,255,255,.06)}.cell i.on{background:linear-gradient(180deg,#34d399,#10b981)}
+/* Trợ lý AI */
+.chat{display:flex;flex-direction:column;gap:12px;padding-bottom:90px}
+.msg{max-width:86%;padding:12px 15px;border-radius:18px;font-size:15px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.msg.me{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:6px}
+.msg.bot{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg.bot a{color:#7cb3ff}
+.composer{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(var(--safeB) + 12px);background:linear-gradient(180deg,transparent,var(--bg) 30%);z-index:45}
+.composer .in{max-width:560px;margin:0 auto;display:flex;gap:8px}
+.composer input{flex:1;height:54px;border-radius:999px;border:1px solid var(--line);background:#1a202a;padding:0 20px;outline:none}
+.composer button{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);flex:none}
+.composer button.send{background:var(--acc);border-color:var(--acc);color:#fff}.composer button svg{width:22px;height:22px}
+.composer button.rec{background:var(--red);border-color:var(--red);color:#fff;animation:pulse 1s infinite}
+.typing i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin:0 2px;animation:pulse 1s infinite}.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+.sugs{display:flex;gap:8px;flex-wrap:wrap}
+.room{padding:16px;text-align:left;min-height:150px;display:flex;flex-direction:column}
+.room .e{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:28px;background:var(--card2);box-shadow:0 0 0 4px rgba(255,122,26,.12)}
+.room .n{font-weight:600;font-size:17px;margin-top:auto;padding-top:12px}.room .s{font-size:13px;color:var(--muted);margin-top:3px}
+.banner{padding:14px 16px;border-radius:18px;background:rgba(255,122,26,.12);border:1px solid rgba(255,122,26,.3);font-size:14px;line-height:1.45;margin-top:14px}
+.conn{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}.conn i{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="root" class="app"></div>
+<div id="nav" class="nav hidden"></div>
+<div id="layer"></div>
+<script>
+'use strict';
+// ============================================================ Cầu nối app / chế độ xem thử
+var IN_APP = /SmartAIMic\//.test(navigator.userAgent) && location.protocol === 'file:';
+var B = window.SmartAIBridge = window.SmartAIBridge || {
+  cb: {},
+  _r: function (e) { var f = e && this.cb[e.id]; if (f) f(e); },
+  send: function (msg) {
+    var s = JSON.stringify(msg);
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.smartai) window.webkit.messageHandlers.smartai.postMessage(s);
+    else window.prompt('smartai:bridge', s);
+  }
+};
+var seq = 0;
+function call(cmd, args, timeoutMs) {
+  return new Promise(function (resolve, reject) {
+    var id = 'c' + (++seq) + Date.now().toString(36);
+    var t = setTimeout(function () { delete B.cb[id]; reject(new Error('Ứng dụng không phản hồi — thử lại.')); }, timeoutMs || 200000);
+    B.cb[id] = function (e) {
+      if (e.type !== 'reply') return;
+      clearTimeout(t); delete B.cb[id];
+      if (e.ok) resolve(e.data); else { var er = new Error(e.error || 'Có lỗi xảy ra'); er.needLogin = !!e.needLogin; reject(er); }
+    };
+    var msg = Object.assign({ cmd: cmd, id: id }, args || {});
+    try { B.send(msg); } catch (x) { clearTimeout(t); delete B.cb[id]; reject(x); }
+  });
+}
+
+/** Gọi API SmartHome Server (trong app: qua HomeApi; xem thử: fetch cùng máy chủ). */
+function api(method, path, body, opts) {
+  opts = opts || {};
+  if (IN_APP) {
+    return call('api', { method: method, path: path, body: body == null ? null : JSON.stringify(body), timeout: opts.timeout || 30000 }).then(parseResp);
+  }
+  var tok = ''; try { tok = localStorage.getItem('sh_token') || ''; } catch (e) { }
+  var h = { 'Accept': 'application/json' }; if (tok) h.Authorization = 'Bearer ' + tok;
+  if (body != null) h['Content-Type'] = 'application/json';
+  return fetch(path, { method: method, headers: h, body: body == null ? undefined : JSON.stringify(body) })
+    .then(function (r) { return r.text().then(function (t) { return parseResp({ status: r.status, body: t }); }); });
+}
+function parseResp(r) {
+  var j = null; try { j = r.body ? JSON.parse(r.body) : null; } catch (e) { }
+  if (r.status === 401) { var e1 = new Error('Phiên đăng nhập SmartHome Server đã hết — đăng nhập lại.'); e1.needLogin = true; throw e1; }
+  if (r.status >= 400) throw new Error((j && (j.title || j.error)) || ('Máy chủ trả lỗi ' + r.status));
+  return j;
+}
+
+// ============================================================ Tiện ích
+var $ = function (s, el) { return (el || document).querySelector(s); };
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function num(n, d) { if (n == null || isNaN(n)) return '–'; return Number(n).toLocaleString('vi-VN', { minimumFractionDigits: d || 0, maximumFractionDigits: d == null ? 1 : d }); }
+function vnd(n) { return n == null ? '–' : Math.round(n).toLocaleString('vi-VN') + ' đ'; }
+function toast(msg) { var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 3200); }
+function initials(s) { s = String(s || '').trim(); if (!s) return 'S'; var p = s.split(/\s+/); return (p.length > 1 ? p[0][0] + p[p.length - 1][0] : s.slice(0, 2)).toUpperCase(); }
+function confirmBox(title, text, ok) {
+  return new Promise(function (res) {
+    var m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = '<div class="box"><h3>' + esc(title) + '</h3><p class="note">' + esc(text) + '</p><div class="row" style="margin-top:16px"><button class="btn grow" data-n>Hủy</button><button class="btn pri grow" data-y>' + esc(ok || 'Đồng ý') + '</button></div></div>';
+    m.onclick = function (e) { if (e.target === m || e.target.closest('[data-n]')) { m.remove(); res(false); } else if (e.target.closest('[data-y]')) { m.remove(); res(true); } };
+    document.body.appendChild(m);
+  });
+}
+
+// ============================================================ Biểu tượng (SVG nét)
+var P = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
+  rooms: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>', chev: '<path d="M9 18l6-6-6-6"/>', more: '<circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/>',
+  expand: '<path d="M9 4H4v5M15 20h5v-5"/>', power: '<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  snow: '<path d="M12 2v20M4.9 7l14.2 10M4.9 17 19.1 7"/><path d="m9 4 3 2 3-2M9 20l3-2 3 2"/>', flame: '<path d="M12 22c4 0 7-2.7 7-6.6 0-3.9-3.2-6.3-4.6-9.4-.8 2-2 3-3.4 3.4.4-2.6-.4-5.1-2-6.4C9 6.4 5 9.7 5 15.4 5 19.3 8 22 12 22z"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1.1 1.3 1.1 2.2h5c0-.9.5-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
+  ac: '<rect x="2" y="4" width="20" height="9" rx="2"/><path d="M6 9h12M7 17c0 1 1 2 1 3M12 17v3M17 17c0 1-1 2-1 3"/>',
+  fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 3 2 1 4-1 1-3 2-5 3zM14 12c4 0 7 1 7 4 0 2-2 3-4 1-1-1-2-3-3-5zM12 14c0 4-1 7-4 7-2 0-3-2-1-4 1-1 3-2 5-3zM10 12c-4 0-7-1-7-4 0-2 2-3 4-1 1 1 2 3 3 5z"/>',
+  plug: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>', lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2"/>',
+  curtain: '<path d="M3 3h18M5 3v18M19 3v18"/><path d="M5 3c2 5 3 10 6 18M19 3c-2 5-3 10-6 18"/>', gate: '<path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-9h10v9M7 15h10M7 18h10"/>',
+  sensor: '<circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>', motion: '<circle cx="13" cy="4" r="2"/><path d="m4 17 4-1 2-4 3 2v5M10 12l2-4 3 1 2 4 3 1"/>',
+  door: '<path d="M5 21V3h11v18M16 5l3 1v15M12 12h.01"/>', therm: '<path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z"/>', drop: '<path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0z"/>',
+  switch: '<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 7v4"/>', camera: '<path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+  battery: '<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/>', grid: '<path d="M8 22 12 2l4 20M6 8h12M5 14h14M9 22h6"/>',
+  house2: '<path d="M3 11 12 4l9 7v9H3z"/>', bot: '<rect x="4" y="8" width="16" height="12" rx="4"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/>',
+  mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/>', send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>', server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>', monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  scene: '<path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 15.4 7.2 18l.9-5.4L4.2 8.7l5.4-.8z"/>', wifi: '<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01M2 9a15 15 0 0 1 20 0"/>',
+  leaf: '<path d="M11 20A7 7 0 0 1 4 13c0-6 6-9 16-10-1 10-4 16-9 17z"/><path d="M4 20c4-4 7-7 11-10"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  up: '<path d="M18 15l-6-6-6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', dry: '<path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0z"/><path d="M8 14h8"/>', auto: '<path d="M4 20 10 4h4l6 16M7 13h10"/>',
+  wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>', edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 20 3M16 7l3 3M14 9l2 2"/>'
+};
+function ic(n, cls) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"' + (cls ? ' class="' + cls + '"' : '') + '>' + (P[n] || P.sensor) + '</svg>'; }
+
+// ============================================================ Trạng thái
+var S = {
+  tab: 'home', state: null, devices: [], rooms: [], scenes: [], weather: null, energyDay: null, solar: null, unread: 0,
+  room: 'all', loading: true, error: null, needLogin: false, me: null, overlay: null, poll: null, chat: [], chatBusy: false, energyPeriod: 'day',
+  pending: {}
+};
+
+function capOf(d, k) { return (d.capabilities || []).find(function (c) { return c.key === k; }); }
+function powerCaps(d) { return (d.capabilities || []).filter(function (c) { return c.type === 'power' && /w/.test(c.access || 'rw'); }); }
+function stateOf(d, k) { return d.state ? d.state[k] : undefined; }
+function truthy(v) { return v === true || v === 'on' || v === 'true' || v === 1 || v === 'open'; }
+function devIcon(d) {
+  var t = d.device_type, n = (d.name || '').toLowerCase();
+  if (t === 'light') return 'bulb'; if (t === 'climate') return 'ac'; if (t === 'fan') return 'fan'; if (t === 'plug') return 'plug';
+  if (t === 'lock') return 'lock'; if (t === 'cover') return 'curtain'; if (t === 'gate') return 'gate'; if (t === 'switch') return n.indexOf('đèn') >= 0 ? 'bulb' : 'switch';
+  if (t === 'energy_meter') return 'bolt'; if (t === 'binary_sensor') return capOf(d, 'motion') ? 'motion' : capOf(d, 'contact') ? 'door' : 'sensor';
+  if (t === 'sensor') return capOf(d, 'temperature') ? 'therm' : 'sensor'; return 'sensor';
+}
+function roomEmoji(icon, name) {
+  var k = (icon || '') + ' ' + (name || '').toLowerCase();
+  var map = [['sofa', '🛋️'], ['khách', '🛋️'], ['bed', '🛏️'], ['ngủ', '🛏️'], ['kitchen', '🍳'], ['bếp', '🍳'], ['garage', '🚗'], ['yard', '🌳'], ['sân', '🌳'], ['vườn', '🌳'],
+    ['bath', '🛁'], ['tắm', '🛁'], ['vệ sinh', '🚿'], ['office', '💼'], ['làm việc', '💼'], ['kid', '🧸'], ['trẻ', '🧸'], ['dining', '🍽️'], ['ăn', '🍽️'], ['stairs', '🪜']];
+  for (var i = 0; i < map.length; i++) if (k.indexOf(map[i][0]) >= 0) return map[i][1];
+  return '🏠';
+}
+/** Trạng thái "bật" để vẽ công tắc trên thẻ thiết bị. */
+function isOn(d) {
+  if (d.device_type === 'lock') return stateOf(d, 'lock_state') === 'locked';
+  if (d.device_type === 'cover') return Number(stateOf(d, 'position') || 0) > 0;
+  if (d.device_type === 'gate') return stateOf(d, 'door_state') === 'open';
+  return !!d.is_on;
+}
+function sensorText(d) {
+  var st = d.state || {}, out = [];
+  if (st.temperature != null) out.push(num(st.temperature, 1) + '°C');
+  if (st.humidity != null) out.push(num(st.humidity, 0) + '%');
+  if (st.contact != null) out.push(st.contact ? 'Đang mở' : 'Đang đóng');
+  if (st.motion != null) out.push(st.motion ? 'Có chuyển động' : 'Không chuyển động');
+  if (st.energy_power != null && d.device_type !== 'plug') out.push(num(st.energy_power, 0) + ' W');
+  if (!out.length && st.battery != null) out.push('Pin ' + st.battery + '%');
+  return out.join(' · ');
+}
+
+// ============================================================ Khởi động
+function boot() {
+  if (IN_APP) {
+    call('state', {}, 20000).then(function (st) { S.state = st; renderShell(); loadAll(); }).catch(function (e) { S.error = e.message; S.loading = false; renderShell(); });
+  } else {
+    // Xem thử trên trình duyệt (máy chủ phục vụ /m/): dùng phiên đăng nhập của web SmartHome.
+    var tok = ''; try { tok = localStorage.getItem('sh_token') || ''; } catch (e) { }
+    var user = null; try { user = JSON.parse(localStorage.getItem('sh_user') || 'null'); } catch (e) { }
+    S.state = { display: (user && (user.display_name || user.displayName || user.username)) || 'Bạn', account: user ? user.username : '', homes: tok ? [{ id: 'web', name: 'Nhà của tôi', address: location.host, hasCred: true }] : [], current: tok ? 'web' : null, preview: true, version: 'xem thử' };
+    renderShell();
+    if (!tok) { S.loading = false; S.needLogin = true; render(); return; }
+    loadAll();
+  }
+}
+
+function curHome() { var st = S.state || {}; return (st.homes || []).find(function (h) { return h.id === st.current; }) || null; }
+
+function loadAll(silent) {
+  if (!curHome()) { S.loading = false; render(); return Promise.resolve(); }
+  if (!silent) { S.loading = !S.devices.length; S.error = null; render(); }
+  return Promise.all([api('GET', '/api/devices'), api('GET', '/api/rooms'), api('GET', '/api/scenes').catch(function () { return []; })])
+    .then(function (r) {
+      S.devices = (r[0] || []).filter(function (d) { return d.device_type !== 'camera'; });
+      S.rooms = r[1] || []; S.scenes = r[2] || []; S.loading = false; S.error = null; S.needLogin = false;
+      render();
+      // Phụ: thời tiết, điện năng hôm nay, thông báo — lỗi không chặn giao diện.
+      api('GET', '/api/weather').then(function (w) { S.weather = w; if (S.tab === 'home') render(); }).catch(function () { });
+      api('GET', '/api/energy?period=day').then(function (e) { S.energyDay = e; if (S.tab === 'home') render(); }).catch(function () { });
+      api('GET', '/api/notifications/unread-count').then(function (n) { S.unread = (n && n.count) || 0; if (S.tab === 'home') render(); }).catch(function () { });
+      if (!S.me) api('GET', '/api/me').then(function (m) { S.me = m; }).catch(function () { });
+      startPoll();
+    })
+    .catch(function (e) {
+      S.loading = false;
+      if (e.needLogin) { S.needLogin = true; S.error = null; } else S.error = e.message;
+      render();
+    });
+}
+function startPoll() {
+  if (S.poll) return;
+  S.poll = setInterval(function () {
+    if (document.hidden || S.error || S.needLogin) return;
+    if (S.tab === 'home' || S.tab === 'rooms' || (S.overlay && S.overlay.kind === 'device')) {
+      api('GET', '/api/devices').then(function (list) {
+        S.devices = (list || []).filter(function (d) { return d.device_type !== 'camera'; });
+        if (S.overlay && S.overlay.kind === 'device') drawOverlay(); else if (!S.overlay) render();
+      }).catch(function () { });
+    }
+  }, 5000);
+}
+
+// ============================================================ Khung + điều hướng
+function renderShell() {
+  var nav = $('#nav');
+  nav.classList.remove('hidden');
+  nav.innerHTML = '<div class="pill">' + [['home', 'home'], ['rooms', 'rooms'], ['energy', 'bolt'], ['me', 'gear']].map(function (t) {
+    return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '" aria-label="' + t[0] + '">' + ic(t[1]) + '</button>';
+  }).join('') + '</div><button class="plus" data-plus aria-label="Thêm">' + ic('plus') + '</button>';
+  nav.onclick = function (e) {
+    var b = e.target.closest('[data-tab]'); if (b) { setTab(b.dataset.tab); return; }
+    if (e.target.closest('[data-plus]')) plusMenu();
+  };
+  render();
+}
+function setTab(t) {
+  S.tab = t;
+  document.querySelectorAll('#nav [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
+  window.scrollTo(0, 0);
+  render();
+  if (t === 'energy') loadEnergy();
+}
+function plusMenu() {
+  var items = [['bot', 'Hỏi Trợ lý AI', 'ai'], ['scene', 'Chạy kịch bản', 'scenes'], ['house2', 'Thêm nhà (máy chủ SmartHome)', 'addHome'], ['monitor', 'Thêm thiết bị — mở giao diện đầy đủ', 'full']];
+  var m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = '<div class="box"><h3>Thêm / Thao tác nhanh</h3><div class="list" style="margin-top:12px">' + items.map(function (i) {
+    return '<button class="glass item" data-a="' + i[2] + '"><span class="ic">' + ic(i[0]) + '</span><span class="grow t">' + esc(i[1]) + '</span><span class="chev">' + ic('chev') + '</span></button>';
+  }).join('') + '</div></div>';
+  m.onclick = function (e) {
+    var b = e.target.closest('[data-a]'); if (e.target === m || b) m.remove(); if (!b) return;
+    var a = b.dataset.a;
+    if (a === 'ai') openAi(); else if (a === 'scenes') { setTab('home'); setTimeout(function () { var s = $('#scenes'); if (s) s.scrollIntoView({ behavior: 'smooth' }); }, 50); }
+    else nav(a);
+  };
+  document.body.appendChild(m);
+}
+function nav(to) {
+  if (!IN_APP) { toast('Chức năng này có trong app SmartAI trên điện thoại.'); return Promise.resolve(); }
+  return call('nav', { to: to }).catch(function (e) { toast(e.message); });
+}
+window.SmartHome = {
+  back: function () {
+    var m = document.querySelector('.modal'); if (m) { m.remove(); return; }
+    if (S.overlay) { closeOverlay(); return; }
+    if (S.tab !== 'home') { setTab('home'); return; }
+    nav('exit');
+  }
+};
+
+function render() {
+  var root = $('#root');
+  if (S.tab === 'home') root.innerHTML = homeView();
+  else if (S.tab === 'rooms') root.innerHTML = roomsView();
+  else if (S.tab === 'energy') root.innerHTML = energyView();
+  else root.innerHTML = meView();
+  bindView(root);
+}
+
+// ============================================================ Trang chủ
+function headerHtml() {
+  var st = S.state || {}, name = st.nickname || (S.me && S.me.display_name) || st.display || 'bạn';
+  return '<div class="row between"><div class="avatar">' + esc(initials(name)) + '</div><div class="row">' +
+    '<button class="icbtn" data-ai aria-label="Trợ lý AI">' + ic('bot') + '</button>' +
+    '<button class="icbtn" data-bell aria-label="Thông báo">' + ic('bell') + (S.unread ? '<span class="dot"></span>' : '') + '</button></div></div>';
+}
+function greet() { var h = new Date().getHours(); return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'; }
+
+function homeView() {
+  var st = S.state || {};
+  var name = st.nickname || (S.me && S.me.display_name) || (st.display || '').split(' (')[0] || 'bạn';
+  var h = headerHtml() + '<div class="h1">' + esc(greet()) + ',<br>' + esc(name) + '</div>' +
+    '<div class="row between" style="margin-top:6px"><span class="muted">Chào mừng về nhà</span>' +
+    ((st.homes || []).length ? '<button class="chip" data-switch>' + ic('house2').replace('<svg', '<svg style="width:16px;height:16px"') + esc(curHome() ? curHome().name : 'Chọn nhà') + ' ▾</button>' : '') + '</div>';
+  if (!(st.homes || []).length) return h + welcomeEmpty();
+  if (S.needLogin) return h + serverLoginCard();
+  if (S.error) return h + errorCard(S.error);
+  if (S.loading) return h + '<div class="stats">' + '<div class="skel" style="height:98px"></div>'.repeat(3) + '</div><div class="grid" style="margin-top:22px">' + '<div class="skel" style="height:168px"></div>'.repeat(4) + '</div>';
+
+  var on = S.devices.filter(isOn).length, w = S.weather, e = S.energyDay;
+  var inT = null; S.devices.forEach(function (d) { if (inT == null && d.state && d.state.temperature != null) inT = d.state.temperature; });
+  h += '<div class="stats">' +
+    '<div class="glass stat">' + '<span style="color:var(--cyan)">' + ic(w && !w.is_day ? 'sun' : 'sun') + '</span><div class="v">' + (w ? num(w.temperature_c, 0) : (inT != null ? num(inT, 0) : '–')) + '<small>°C</small></div><div class="l">' + esc(w ? (w.city || 'Ngoài trời') : 'Trong nhà') + '</div></div>' +
+    '<div class="glass stat">' + '<span style="color:var(--acc)">' + ic('power') + '</span><div class="v">' + on + '<small>/' + S.devices.length + '</small></div><div class="l">Đang bật</div></div>' +
+    '<div class="glass stat">' + '<span style="color:var(--yellow)">' + ic('bolt') + '</span><div class="v">' + (e ? num(e.total_kwh, 1) : '–') + '<small>kWh</small></div><div class="l">Hôm nay</div></div></div>';
+
+  var rooms = S.rooms.filter(function (r) { return S.devices.some(function (d) { return d.room_id === r.id; }); });
+  h += '<div class="chips" style="margin-top:18px"><button class="chip ' + (S.room === 'all' ? 'on' : '') + '" data-room="all">Tất cả</button>' +
+    rooms.map(function (r) { return '<button class="chip ' + (S.room === r.id ? 'on' : '') + '" data-room="' + r.id + '">' + roomEmoji(r.icon, r.name) + ' ' + esc(r.name) + '</button>'; }).join('') + '</div>';
+
+  var list = S.devices.filter(function (d) { return S.room === 'all' || d.room_id === S.room; });
+  // Khoá cửa lên đầu (thẻ rộng như ảnh mẫu), rồi thiết bị điều khiển được, cảm biến cuối.
+  list.sort(function (a, b) { var o = function (d) { return d.device_type === 'lock' ? 0 : /sensor/.test(d.device_type) ? 2 : 1; }; return o(a) - o(b); });
+  h += '<div class="grid" style="margin-top:14px">' + (list.length ? list.map(function (d, i) { return devCard(d, d.device_type === 'lock' && i === 0); }).join('') : '<div class="glass empty" style="grid-column:1/-1"><div class="big">📭</div><h3>Chưa có thiết bị</h3><p class="note">Thêm thiết bị trên SmartHome Server (giao diện đầy đủ → Thiết bị).</p></div>') + '</div>';
+
+  if (S.scenes.length) {
+    h += '<div class="h2" id="scenes">Kịch bản <small>Bấm để chạy</small></div><div class="scenes">' + S.scenes.map(function (s) {
+      return '<button class="glass scene" data-scene="' + s.id + '"><div class="e">' + esc(s.icon && s.icon.length <= 3 ? s.icon : '✨') + '</div><div class="n">' + esc(s.name) + '</div><div class="s">' + ((s.actions || []).length || '') + ' thao tác</div></button>';
+    }).join('') + '</div>';
+  }
+  return h;
+}
+
+function devCard(d, wide) {
+  var on = isOn(d), offline = d.availability === 'offline';
+  var toggle = powerCaps(d).length || d.device_type === 'lock' || d.device_type === 'cover';
+  var sub = sensorText(d);
+  if (d.device_type === 'climate' && d.state) sub = (d.state.target_temperature != null ? num(d.state.target_temperature, 1) + '°C' : '') + (d.state.current_temperature != null ? ' · phòng ' + num(d.state.current_temperature, 1) + '°' : '');
+  if (d.device_type === 'light' && on && d.state && d.state.brightness != null) sub = d.state.brightness + '%';
+  if (d.device_type === 'cover') sub = num(d.state && d.state.position, 0) + '% mở';
+  if (d.device_type === 'gate') sub = d.state && d.state.door_state === 'open' ? 'Đang mở' : 'Đang đóng';
+  if (d.device_type === 'lock') sub = on ? 'Đã khoá' : 'Đang mở khoá';
+  if (d.device_type === 'plug' && d.state && d.state.energy_power != null) sub = num(d.state.energy_power, 0) + ' W';
+  if (offline) sub = 'Mất kết nối';
+  return '<div class="glass dev' + (wide ? ' wide' : '') + (on ? ' is-on' : '') + (offline ? ' off-line' : '') + '" data-dev="' + d.id + '">' +
+    '<span class="ic">' + ic(d.device_type === 'lock' && !on ? 'unlock' : devIcon(d)) + '</span>' +
+    '<button class="exp" data-open="' + d.id + '" aria-label="Chi tiết">' + ic('expand') + '</button>' +
+    '<div class="room">' + esc(d.room_name || d.type_label || '') + '</div><div class="name">' + esc(d.name) + '</div>' +
+    '<div class="foot"><span class="val">' + esc(sub) + '</span>' + (toggle && !offline ? '<button class="tg' + (on ? ' on' : '') + (S.pending[d.id] ? ' busy' : '') + '" data-tg="' + d.id + '" aria-label="Bật/tắt"><i></i></button>' : '') + '</div></div>';
+}
+
+function welcomeEmpty() {
+  return '<div class="glass empty" style="margin-top:24px"><div class="big">🏡</div><h3>Kết nối ngôi nhà của bạn</h3>' +
+    '<p class="note">Thêm SmartHome AI Server của nhà bạn một lần: IP trong nhà (hoặc bấm “Tìm trong Wi-Fi”), IP Public / tên miền DDNS để điều khiển khi đi xa, và tài khoản của Server. Lần sau mở app là vào thẳng đây.</p>' +
+    '<button class="btn pri full" data-nav="addHome" style="margin-top:14px">' + ic('plus') + ' Thêm nhà</button></div>';
+}
+function serverLoginCard() {
+  var h = curHome();
+  return '<div class="glass card" style="margin-top:22px"><div class="row"><span class="icbtn" style="width:46px;height:46px">' + ic('key') + '</span><div class="grow"><div class="b">Đăng nhập SmartHome Server</div><div class="small muted">' + esc(h ? h.name : '') + ' — chỉ cần một lần, app sẽ nhớ.</div></div></div>' +
+    '<form data-srvlogin style="margin-top:16px"><div class="field"><label>Tài khoản</label><input class="input" name="u" autocomplete="username" autocapitalize="off" placeholder="vd. admin"></div>' +
+    '<div class="field"><label>Mật khẩu</label><input class="input" name="p" type="password" autocomplete="current-password"></div><div class="err" data-lerr></div>' +
+    '<button class="btn pri full" type="submit">Đăng nhập</button></form></div>';
+}
+function errorCard(msg) {
+  return '<div class="glass card" style="margin-top:22px"><div class="b" style="font-size:17px">⚠️ Chưa kết nối được nhà</div><div class="err" style="margin-top:10px;color:var(--muted)">' + esc(msg) + '</div>' +
+    '<div class="row" style="margin-top:16px"><button class="btn pri grow" data-retry>' + ic('refresh') + ' Thử lại</button>' + (IN_APP ? '<button class="btn grow" data-nav="editHome">' + ic('edit') + ' Sửa địa chỉ</button>' : '') + '</div></div>';
+}
+
+// ============================================================ Phòng
+function roomsView() {
+  var h = '<div class="row between"><div class="h1" style="margin:4px 0">Phòng</div><button class="icbtn" data-reload>' + ic('refresh') + '</button></div>';
+  if (!curHome()) return h + welcomeEmpty();
+  if (S.needLogin) return h + serverLoginCard();
+  if (S.error) return h + errorCard(S.error);
+  var rooms = S.rooms.slice();
+  if (!rooms.length) return h + '<div class="glass empty"><div class="big">🏠</div><h3>Chưa có phòng</h3></div>';
+  h += '<div class="grid" style="margin-top:14px">' + rooms.map(function (r) {
+    var ds = S.devices.filter(function (d) { return d.room_id === r.id; }), on = ds.filter(isOn).length;
+    var t = null; ds.forEach(function (d) { if (t == null && d.state && (d.state.temperature != null || d.state.current_temperature != null)) t = d.state.temperature != null ? d.state.temperature : d.state.current_temperature; });
+    return '<button class="glass room" data-goroom="' + r.id + '"><div class="row between" style="width:100%"><span class="e">' + roomEmoji(r.icon, r.name) + '</span>' + (t != null ? '<span class="small muted">' + num(t, 1) + '°C</span>' : '') + '</div>' +
+      '<div class="n">' + esc(r.name) + '</div><div class="s">' + ds.length + ' thiết bị · <b style="color:' + (on ? 'var(--acc)' : 'var(--muted)') + '">' + on + ' bật</b>' + (r.floor ? ' · ' + esc(r.floor) : '') + '</div></button>';
+  }).join('') + '</div>';
+  var none = S.devices.filter(function (d) { return !d.room_id; });
+  if (none.length) h += '<div class="h2">Chưa phân phòng</div><div class="grid">' + none.map(function (d) { return devCard(d, false); }).join('') + '</div>';
+  return h;
+}
+
+// ============================================================ Cài đặt
+function meView() {
+  var st = S.state || {}, h = curHome();
+  var name = st.nickname || (st.display || '').split(' (')[0] || 'Tài khoản';
+  var item = function (icn, t, s, attr) { return '<button class="glass item" ' + attr + '><span class="ic">' + ic(icn) + '</span><span class="grow"><div class="t">' + esc(t) + '</div>' + (s ? '<div class="s">' + esc(s) + '</div>' : '') + '</span><span class="chev">' + ic('chev') + '</span></button>'; };
+  return '<div class="h1" style="margin:4px 0 16px">Cài đặt</div>' +
+    '<div class="glass card row"><div class="avatar">' + esc(initials(name)) + '</div><div class="grow"><div class="b" style="font-size:18px">' + esc(name) + '</div><div class="small muted">' + esc(st.account || '') + '</div></div></div>' +
+    '<div class="h2">Nhà</div><div class="list">' +
+    (h ? '<div class="glass card"><div class="row between"><div class="grow"><div class="b">' + esc(h.name) + '</div><div class="small muted">' + esc([h.address ? '🏠 ' + h.address : '', h.remote ? '🌐 ' + h.remote : ''].filter(Boolean).join('  ·  ')) + '</div></div>' +
+      '<span class="conn"><i style="background:' + (S.error ? 'var(--red)' : S.needLogin ? 'var(--yellow)' : 'var(--green)') + '"></i>' + (S.error ? 'Mất kết nối' : S.needLogin ? 'Chưa đăng nhập' : 'Đã kết nối') + '</span></div></div>' : '') +
+    item('house2', 'Nhà của tôi', 'Chọn nhà, thêm / sửa / xoá nhà', 'data-nav="homes"') +
+    (h ? item('edit', 'Sửa nhà đang xem', 'Địa chỉ trong nhà, IP Public / DDNS, tài khoản Server', 'data-nav="editHome"') : '') +
+    item('plus', 'Thêm nhà', 'Thêm SmartHome AI Server khác', 'data-nav="addHome"') + '</div>' +
+    '<div class="h2">Tiện ích</div><div class="list">' +
+    item('bot', 'Trợ lý AI', 'Hỏi bất cứ điều gì, điều khiển nhà bằng lời', 'data-ai') +
+    (h ? item('monitor', 'Giao diện đầy đủ SmartHome', 'Camera, AI, tự động hoá, quản trị (giống phần mềm Client)', 'data-nav="full"') : '') + '</div>' +
+    '<div class="h2">Ứng dụng</div><div class="list">' +
+    item('user', 'Tài khoản & bảo mật', 'Tên hiển thị, đổi mật khẩu, liên kết số điện thoại / email', 'data-nav="account"') +
+    item('download', 'Cập nhật phiên bản', 'Đang dùng ' + (st.version || ''), 'data-nav="update"') +
+    item('server', 'Đăng nhập bằng IP máy chủ', 'Chuyển sang giao diện quản trị như phần mềm Client', 'data-nav="server"') +
+    '<button class="glass item" data-logout><span class="ic" style="color:#ff8a94">' + ic('logout') + '</span><span class="grow t" style="color:#ff8a94">Đăng xuất</span></button></div>' +
+    '<p class="tiny faint" style="text-align:center;margin-top:22px">SmartAI ' + esc(st.version || '') + (st.offline ? ' · tài khoản lưu trên điện thoại' : '') + '</p>';
+}
+
+// ============================================================ Gắn sự kiện
+function bindView(root) {
+  root.onclick = function (e) {
+    var t = e.target;
+    var tg = t.closest('[data-tg]'); if (tg) { e.stopPropagation(); quickToggle(tg.dataset.tg); return; }
+    var op = t.closest('[data-open],[data-dev]'); if (op) { openDevice(op.dataset.open || op.dataset.dev); return; }
+    var rm = t.closest('[data-room]'); if (rm) { S.room = rm.dataset.room; render(); return; }
+    var gr = t.closest('[data-goroom]'); if (gr) { S.room = gr.dataset.goroom; setTab('home'); return; }
+    var sc = t.closest('[data-scene]'); if (sc) { runScene(sc.dataset.scene, sc); return; }
+    var nv = t.closest('[data-nav]'); if (nv) { nav(nv.dataset.nav); return; }
+    if (t.closest('[data-ai]')) { openAi(); return; }
+    if (t.closest('[data-bell]')) { openNotifications(); return; }
+    if (t.closest('[data-switch]')) { switchHome(); return; }
+    if (t.closest('[data-retry]') || t.closest('[data-reload]')) { loadAll(); return; }
+    if (t.closest('[data-logout]')) { confirmBox('Đăng xuất', 'Đăng xuất tài khoản SmartAI trên điện thoại này?', 'Đăng xuất').then(function (ok) { if (ok) nav('logout'); }); return; }
+    var per = t.closest('[data-period]'); if (per) { S.energyPeriod = per.dataset.period; render(); loadEnergy(); return; }
+    if (t.closest('[data-battery]')) { openBattery(); return; }
+  };
+  var f = root.querySelector('[data-srvlogin]');
+  if (f) f.onsubmit = function (e) {
+    e.preventDefault();
+    var u = f.u.value.trim(), p = f.p.value, er = f.querySelector('[data-lerr]'), b = f.querySelector('button');
+    er.textContent = ''; b.disabled = true; b.textContent = 'Đang đăng nhập…';
+    var done = function () { b.disabled = false; b.textContent = 'Đăng nhập'; };
+    if (IN_APP) {
+      call('login', { user: u, pass: p }).then(function (st) { S.state = st; S.needLogin = false; done(); loadAll(); }).catch(function (x) { er.textContent = x.message; done(); });
+    } else {
+      fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p, client: 'web' }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.title || 'Sai tài khoản hoặc mật khẩu'); return j; }); })
+        .then(function (j) { localStorage.setItem('sh_token', j.access_token); localStorage.setItem('sh_user', JSON.stringify(j.user)); location.reload(); })
+        .catch(function (x) { er.textContent = x.message; done(); });
+    }
+  };
+}
+
+function switchHome() {
+  var st = S.state || {};
+  var m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = '<div class="box"><h3>Chọn nhà</h3><div class="list" style="margin-top:12px">' + (st.homes || []).map(function (h) {
+    return '<button class="glass item" data-h="' + esc(h.id) + '"><span class="ic">' + ic('house2') + '</span><span class="grow"><div class="t">' + esc(h.name) + (h.id === st.current ? ' ✓' : '') + '</div><div class="s">' + esc([h.address, h.remote].filter(Boolean).join(' · ')) + '</div></span></button>';
+  }).join('') + '<button class="btn full" data-mg>' + ic('gear') + ' Quản lý nhà</button></div></div>';
+  m.onclick = function (e) {
+    var b = e.target.closest('[data-h]');
+    if (e.target === m) { m.remove(); return; }
+    if (e.target.closest('[data-mg]')) { m.remove(); nav('homes'); return; }
+    if (!b) return;
+    m.remove();
+    if (!IN_APP) return;
+    call('select', { homeId: b.dataset.h }).then(function (s) { S.state = s; S.devices = []; S.rooms = []; S.solar = null; S.energyDay = null; S.room = 'all'; loadAll(); });
+  };
+  document.body.appendChild(m);
+}
+
+// ============================================================ Điều khiển thiết bị
+function devById(id) { return S.devices.find(function (d) { return d.id === id; }); }
+function command(d, cap, value, confirmed) {
+  S.pending[d.id] = true;
+  // Cập nhật lạc quan để giao diện phản hồi ngay.
+  if (d.state) { if (cap === 'open_close') { if (value === 'open') d.state.position = 100; if (value === 'close') d.state.position = 0; } else d.state[cap] = value; }
+  if (capOf(d, cap) && capOf(d, cap).type === 'power') d.is_on = powerCaps(d).some(function (c) { return truthy(d.state[c.key]); });
+  return api('POST', '/api/devices/' + d.id + '/commands', { capability: cap, value: value, confirmed: !!confirmed })
+    .then(function () { return new Promise(function (r) { setTimeout(r, 700); }); })
+    .then(function () { return api('GET', '/api/devices/' + d.id); })
+    .then(function (nd) { var i = S.devices.findIndex(function (x) { return x.id === d.id; }); if (i >= 0 && nd) S.devices[i] = nd; })
+    .catch(function (e) { toast(e.message); return api('GET', '/api/devices/' + d.id).then(function (nd) { var i = S.devices.findIndex(function (x) { return x.id === d.id; }); if (i >= 0 && nd) S.devices[i] = nd; }).catch(function () { }); })
+    .then(function () { delete S.pending[d.id]; if (S.overlay && S.overlay.kind === 'device') drawOverlay(); else render(); });
+}
+function quickToggle(id) {
+  var d = devById(id); if (!d || S.pending[id]) return;
+  if (d.device_type === 'lock') {
+    var locked = stateOf(d, 'lock_state') === 'locked';
+    if (locked) { confirmBox('Mở khoá', 'Mở khoá "' + d.name + '"?', 'Mở khoá').then(function (ok) { if (ok) command(d, 'lock_state', 'unlocked', true); }); }
+    else command(d, 'lock_state', 'locked', true);
+    return;
+  }
+  if (d.device_type === 'cover') { command(d, 'open_close', isOn(d) ? 'close' : 'open'); render(); return; }
+  var pcs = powerCaps(d); if (!pcs.length) { openDevice(id); return; }
+  var target = !isOn(d);
+  pcs.forEach(function (c) { command(d, c.key, target); });
+  render();
+}
+function runScene(id, btn) {
+  btn.style.opacity = .6;
+  api('POST', '/api/scenes/' + id + '/run', {}).then(function (r) { toast('Đã chạy kịch bản' + (r && r.failed ? ' (' + r.failed + ' lỗi)' : '')); loadAll(true); })
+    .catch(function (e) { toast(e.message); }).then(function () { btn.style.opacity = 1; });
+}
+
+// ============================================================ Trang con
+function openOverlay(o) { S.overlay = o; drawOverlay(); }
+function closeOverlay() { S.overlay = null; $('#layer').innerHTML = ''; document.body.style.overflow = ''; render(); }
+function drawOverlay() {
+  var o = S.overlay, L = $('#layer'); if (!o) { L.innerHTML = ''; return; }
+  document.body.style.overflow = 'hidden';
+  var keepScroll = L.firstChild ? L.firstChild.scrollTop : 0;
+  var html = o.kind === 'device' ? deviceSheet(devById(o.id)) : o.kind === 'battery' ? batterySheet() : o.kind === 'ai' ? aiSheet() : o.kind === 'notif' ? notifSheet() : '';
+  L.innerHTML = '<div class="sheet"><div class="inner">' + html + '</div></div>' + (o.kind === 'ai' ? composerHtml() : '');
+  var sh = L.firstChild; if (o.kind !== 'ai') sh.scrollTop = keepScroll; else sh.scrollTop = sh.scrollHeight;
+  bindSheet(L);
+}
+function topbar(title, right) { return '<div class="topbar"><button class="icbtn" data-close aria-label="Quay lại">' + ic('back') + '</button><div class="t">' + esc(title) + '</div>' + (right || '<span style="width:52px"></span>') + '</div>'; }
+
+function openDevice(id) { if (devById(id)) openOverlay({ kind: 'device', id: id }); }
+
+function deviceSheet(d) {
+  if (!d) return topbar('Thiết bị') + '<p class="muted">Thiết bị không còn.</p>';
+  var t = d.device_type, h = topbar(d.name, '<button class="icbtn" data-refresh aria-label="Làm mới">' + ic('refresh') + '</button>');
+  if (d.availability === 'offline') h += '<div class="banner">⚠️ Thiết bị đang mất kết nối với máy chủ — lệnh có thể không thực hiện được.</div>';
+  if (t === 'light' || (t === 'switch' && powerCaps(d).length === 1 && /đèn/i.test(d.name))) h += lightUi(d);
+  else if (t === 'climate') h += climateUi(d);
+  else if (t === 'cover' || t === 'gate') h += coverUi(d);
+  else if (t === 'lock') h += lockUi(d);
+  else h += genericUi(d);
+  h += '<div class="h2">Thông tin</div><div class="glass card small" style="line-height:1.9">' +
+    [['Phòng', d.room_name || 'Chưa phân phòng'], ['Loại', d.type_label], ['Hãng / model', [d.brand, d.model].filter(Boolean).join(' · ') || '–'], ['Kết nối', (d.protocol || '') + ' · ' + (d.availability === 'online' ? 'Trực tuyến' : d.availability)],
+      ['Pin', d.state && d.state.battery != null ? d.state.battery + '%' : null]].filter(function (r) { return r[1] != null; })
+      .map(function (r) { return '<div class="row between"><span class="muted">' + r[0] + '</span><span>' + esc(r[1]) + '</span></div>'; }).join('') + '</div>';
+  return h;
+}
+
+function lampSvg(on, bright, kelvin) {
+  var k = kelvin || 4000, f = Math.max(0, Math.min(1, (k - 2700) / 3800));
+  var col = 'rgb(' + Math.round(255 - 40 * f) + ',' + Math.round(196 + 40 * f) + ',' + Math.round(120 + 135 * f) + ')';
+  var a = on ? 0.25 + 0.75 * (bright || 100) / 100 : 0;
+  return '<svg viewBox="0 0 300 330" width="300" height="330"><defs><radialGradient id="gl" cx="50%" cy="0%" r="80%"><stop offset="0" stop-color="' + col + '" stop-opacity="' + (a * .55) + '"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></radialGradient>' +
+    '<linearGradient id="sh" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3a3f47"/><stop offset="1" stop-color="#16191e"/></linearGradient></defs>' +
+    '<line x1="150" y1="0" x2="150" y2="150" stroke="#0b0d10" stroke-width="3"/>' +
+    (on ? '<ellipse cx="150" cy="300" rx="150" ry="120" fill="url(#gl)"/>' : '') +
+    '<path d="M60 230 Q60 150 150 150 Q240 150 240 230 Z" fill="url(#sh)"/>' +
+    '<ellipse cx="150" cy="232" rx="92" ry="22" fill="#0b0d10"/>' +
+    '<ellipse cx="150" cy="232" rx="82" ry="17" fill="' + (on ? col : '#2a2f37') + '" opacity="' + (on ? (0.55 + 0.45 * a) : 1) + '"/>' +
+    (on ? '<ellipse cx="150" cy="232" rx="60" ry="10" fill="#fff" opacity="' + (0.5 * a) + '"/>' : '') + '</svg>';
+}
+function lightUi(d) {
+  var st = d.state || {}, on = isOn(d), pc = powerCaps(d)[0], bc = capOf(d, 'brightness'), ct = capOf(d, 'color_temperature');
+  var h = '';
+  if (ct) {
+    var k = st.color_temperature || 4000, cur = k >= 5300 ? 'cool' : k <= 3300 ? 'warm' : 'neutral';
+    h += '<div class="seg">' + [['cool', 'snow', 'Lạnh', 6500], ['neutral', 'sun', 'Trung tính', 4300], ['warm', 'flame', 'Ấm', 2700]].map(function (m) {
+      return '<button class="' + (cur === m[0] ? 'on' : '') + '" data-cmd="color_temperature" data-v="' + m[3] + '">' + ic(m[1]) + m[2] + '</button>';
+    }).join('') + '</div>';
+  }
+  h += '<div class="lamp">' + lampSvg(on, st.brightness, st.color_temperature) + '</div>';
+  h += '<div class="ctl"><button class="pbtn' + (on ? ' on' : '') + '" data-power>' + ic('power') + '</button>' +
+    (bc ? sliderHtml('brightness', st.brightness == null ? 100 : st.brightness, bc.min || 1, bc.max || 100, '%', 'sun') : '<div class="slider glass"><span class="lbl">' + (on ? 'Đang bật' : 'Đang tắt') + '</span></div>') + '</div>';
+  if (!pc) h += '<p class="note">Thiết bị không có nút bật / tắt.</p>';
+  return h;
+}
+function sliderHtml(cap, v, min, max, unit, icon) {
+  var pct = Math.max(0, Math.min(100, (v - min) / ((max - min) || 1) * 100));
+  return '<div class="slider" data-slider="' + cap + '" data-min="' + min + '" data-max="' + max + '" data-unit="' + esc(unit) + '"><div class="fill" style="width:calc(' + pct + '% - 12px)"></div><span class="lbl">' + num(v, 0) + esc(unit) + '</span><span class="ico">' + ic(icon || 'sun') + '</span></div>';
+}
+function climateUi(d) {
+  var st = d.state || {}, on = isOn(d), tc = capOf(d, 'target_temperature'), mc = capOf(d, 'hvac_mode'), fc = capOf(d, 'fan_mode');
+  var t = st.target_temperature != null ? Number(st.target_temperature) : 26, min = (tc && tc.min) || 16, max = (tc && tc.max) || 30;
+  var f = (t - min) / ((max - min) || 1), R = 118, C = 2 * Math.PI * R, arc = C * 0.75;
+  var modeName = { cool: 'LÀM MÁT', heat: 'SƯỞI ẤM', dry: 'HÚT ẨM', fan_only: 'QUẠT', auto: 'TỰ ĐỘNG' }[st.hvac_mode] || 'ĐIỀU HÒA';
+  var ticks = ''; for (var i = 0; i <= 30; i++) { var ang = (135 + i * 9) * Math.PI / 180, r1 = 136, r2 = i % 5 ? 131 : 127; ticks += '<line x1="' + (140 + r1 * Math.cos(ang)) + '" y1="' + (140 + r1 * Math.sin(ang)) + '" x2="' + (140 + r2 * Math.cos(ang)) + '" y2="' + (140 + r2 * Math.sin(ang)) + '" stroke="rgba(255,255,255,.25)" stroke-width="2"/>'; }
+  var h = '<div class="dial"><svg viewBox="0 0 280 280" width="280" height="280"><defs><linearGradient id="dg" x1="0" x2="1"><stop offset="0" stop-color="#22D3EE"/><stop offset=".6" stop-color="#FF9A3D"/><stop offset="1" stop-color="#FF5E62"/></linearGradient></defs>' + ticks +
+    '<circle cx="140" cy="140" r="' + R + '" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="14" stroke-linecap="round" stroke-dasharray="' + arc + ' ' + C + '" transform="rotate(135 140 140)"/>' +
+    '<circle cx="140" cy="140" r="' + R + '" fill="none" stroke="url(#dg)" stroke-width="14" stroke-linecap="round" stroke-dasharray="' + (on ? arc * Math.max(0.02, f) : 0) + ' ' + C + '" transform="rotate(135 140 140)"/>' +
+    '<circle cx="140" cy="140" r="92" fill="#161b23" stroke="rgba(255,255,255,.06)"/></svg>' +
+    '<div class="c"><small>' + (on ? modeName : 'ĐANG TẮT') + '</small><b>' + num(t, t % 1 ? 1 : 0) + '°</b><span class="small muted" style="margin-top:6px">' + (st.current_temperature != null ? 'Phòng ' + num(st.current_temperature, 1) + '°C' : '') + '</span></div></div>';
+  h += '<div class="row" style="justify-content:center;gap:22px;margin:8px 0 18px"><button class="pm" data-temp="-">−</button><button class="pbtn' + (on ? ' on' : '') + '" data-power>' + ic('power') + '</button><button class="pm" data-temp="+">+</button></div>';
+  if (mc) {
+    var names = { cool: ['snow', 'Làm mát'], heat: ['flame', 'Sưởi ấm'], dry: ['dry', 'Hút ẩm'], fan_only: ['wind', 'Quạt'], auto: ['auto', 'Tự động'] };
+    h += '<div class="h2" style="margin-top:6px">Chế độ</div><div class="tiles">' + (mc.enum_values || []).map(function (v) { var n = names[v] || ['sensor', v]; return '<button class="tile' + (st.hvac_mode === v ? ' on' : '') + '" data-cmd="hvac_mode" data-v="' + esc(v) + '">' + ic(n[0]) + n[1] + '</button>'; }).join('') + '</div>';
+  }
+  if (fc) {
+    var fn = { auto: 'Tự động', low: 'Thấp', medium: 'Vừa', high: 'Cao' };
+    h += '<div class="h2">Tốc độ quạt</div><div class="seg">' + (fc.enum_values || []).map(function (v) { return '<button class="' + (st.fan_mode === v ? 'on' : '') + '" data-cmd="fan_mode" data-v="' + esc(v) + '">' + esc(fn[v] || v) + '</button>'; }).join('') + '</div>';
+  }
+  return h;
+}
+function coverUi(d) {
+  var st = d.state || {}, pos = Number(st.position || 0), pc = capOf(d, 'position'), oc = capOf(d, 'open_close'), gate = d.device_type === 'gate';
+  var h = '<div class="glass card" style="height:240px;display:flex;align-items:flex-end;justify-content:center;position:relative;overflow:hidden">' +
+    '<div style="position:absolute;top:16px;left:0;right:0;height:8px;background:#2a3038"></div>' +
+    '<div style="position:absolute;top:24px;left:6%;width:' + (44 - pos * 0.38) + '%;bottom:0;background:repeating-linear-gradient(90deg,#c9783a,#c9783a 10px,#b0662e 10px,#b0662e 20px);border-radius:0 0 10px 10px;opacity:.9;transition:width .4s"></div>' +
+    '<div style="position:absolute;top:24px;right:6%;width:' + (44 - pos * 0.38) + '%;bottom:0;background:repeating-linear-gradient(90deg,#c9783a,#c9783a 10px,#b0662e 10px,#b0662e 20px);border-radius:0 0 10px 10px;opacity:.9;transition:width .4s"></div>' +
+    '<div style="font-size:44px;font-weight:700;z-index:1;margin-bottom:70px">' + num(pos, 0) + '%</div></div>';
+  if (gate) h = '<div class="glass card empty"><div class="big">' + (st.door_state === 'open' ? '🔓' : '🚪') + '</div><h3>' + (st.door_state === 'open' ? 'Đang mở' : 'Đang đóng') + '</h3></div>';
+  if (oc) h += '<div class="tiles" style="margin-top:14px"><button class="tile" data-oc="open">' + ic('up') + 'Mở</button><button class="tile" data-oc="stop">' + ic('stop') + 'Dừng</button><button class="tile" data-oc="close">' + ic('down') + 'Đóng</button></div>';
+  if (pc && /w/.test(pc.access || 'rw') && !gate) h += '<div class="ctl" style="margin-top:14px">' + sliderHtml('position', pos, 0, 100, '% mở', 'curtain') + '</div>';
+  return h;
+}
+function lockUi(d) {
+  var locked = stateOf(d, 'lock_state') === 'locked';
+  return '<div class="empty"><button data-lock style="width:190px;height:190px;border-radius:50%;margin:10px auto;display:grid;place-items:center;background:' + (locked ? 'linear-gradient(135deg,#FF9A3D,#FF6A00)' : 'var(--card2)') + ';box-shadow:' + (locked ? '0 20px 50px rgba(255,106,0,.35)' : 'none') + ';border:1px solid var(--line)">' +
+    '<span style="width:80px;height:80px;color:#fff">' + ic(locked ? 'lock' : 'unlock') + '</span></button><h3>' + (locked ? 'Đã khoá' : 'Đang mở khoá') + '</h3><p class="note">Bấm để ' + (locked ? 'mở khoá (cần xác nhận)' : 'khoá cửa') + '.</p></div>';
+}
+function genericUi(d) {
+  var st = d.state || {}, h = '';
+  var pcs = powerCaps(d);
+  if (pcs.length === 1) {
+    h += '<div class="empty"><button class="pbtn' + (isOn(d) ? ' on' : '') + '" data-power style="width:150px;height:150px;border-radius:44px;margin:10px auto"><span style="width:60px;height:60px">' + ic('power') + '</span></button><h3>' + (isOn(d) ? 'Đang bật' : 'Đang tắt') + '</h3>' +
+      (st.energy_power != null ? '<p class="note">Công suất hiện tại: <b style="color:var(--text)">' + num(st.energy_power, 1) + ' W</b></p>' : '') + '</div>';
+  } else if (pcs.length > 1) {
+    h += '<div class="list">' + pcs.map(function (c, i) { var on = truthy(st[c.key]); return '<div class="glass item"><span class="ic" style="color:' + (on ? 'var(--acc)' : 'inherit') + '">' + ic('switch') + '</span><span class="grow t">' + esc(c.label && c.label !== 'Bật/Tắt' ? c.label : 'Nút ' + (i + 1)) + '</span><button class="tg' + (on ? ' on' : '') + '" data-cap="' + esc(c.key) + '"><i></i></button></div>'; }).join('') + '</div>';
+  }
+  var ro = (d.capabilities || []).filter(function (c) { return c.access === 'r' && st[c.key] != null; });
+  if (ro.length) {
+    h += '<div class="h2">Số đo</div><div class="grid">' + ro.map(function (c) {
+      var v = st[c.key], txt = typeof v === 'boolean' ? (c.key === 'contact' ? (v ? 'Đang mở' : 'Đang đóng') : c.key === 'motion' ? (v ? 'Có chuyển động' : 'Bình thường') : (v ? 'Có' : 'Không')) : num(v, 1) + (c.unit ? ' ' + c.unit : '');
+      return '<div class="glass card"><div class="small muted">' + esc(c.label || c.key) + '</div><div style="font-size:24px;font-weight:650;margin-top:6px">' + esc(txt) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  return h || '<p class="muted">Thiết bị chỉ đọc.</p>';
+}
+
+function bindSheet(L) {
+  var o = S.overlay;
+  L.onclick = function (e) {
+    var t = e.target;
+    if (t.closest('[data-close]')) { closeOverlay(); return; }
+    if (o.kind === 'ai') { var sg = t.closest('[data-sug]'); if (sg) askAi(sg.dataset.sug); return; }
+    if (o.kind === 'battery' || o.kind === 'notif') return;
+    var d = devById(o.id); if (!d) return;
+    if (t.closest('[data-refresh]')) { api('GET', '/api/devices/' + d.id).then(function (nd) { var i = S.devices.indexOf(d); if (i >= 0) S.devices[i] = nd; drawOverlay(); }); return; }
+    if (t.closest('[data-power]')) { var target = !isOn(d); powerCaps(d).forEach(function (c) { command(d, c.key, target); }); drawOverlay(); return; }
+    var cb = t.closest('[data-cap]'); if (cb) { command(d, cb.dataset.cap, !truthy(d.state[cb.dataset.cap])); drawOverlay(); return; }
+    var cm = t.closest('[data-cmd]'); if (cm) { var c = capOf(d, cm.dataset.cmd), v = cm.dataset.v; command(d, cm.dataset.cmd, c && (c.data_type === 'int' || c.data_type === 'float') ? Number(v) : v); drawOverlay(); return; }
+    var tp = t.closest('[data-temp]'); if (tp) { var tc = capOf(d, 'target_temperature'), cur = Number(d.state.target_temperature || 26), step = (tc && tc.step) || 0.5; var nv = Math.max((tc && tc.min) || 16, Math.min((tc && tc.max) || 30, cur + (tp.dataset.temp === '+' ? 1 : -1) * Math.max(step, 0.5))); command(d, 'target_temperature', nv); drawOverlay(); return; }
+    var oc = t.closest('[data-oc]'); if (oc) {
+      var go = function () { command(d, 'open_close', oc.dataset.oc, true); drawOverlay(); };
+      if (d.device_type === 'gate' && oc.dataset.oc === 'open') confirmBox('Mở cổng', 'Mở "' + d.name + '"?', 'Mở').then(function (ok) { if (ok) go(); }); else go();
+      return;
+    }
+    if (t.closest('[data-lock]')) { quickToggle(d.id); return; }
+  };
+  // Thanh trượt (độ sáng, vị trí rèm): kéo để chỉnh, thả tay mới gửi lệnh.
+  L.querySelectorAll('[data-slider]').forEach(function (sl) {
+    var min = Number(sl.dataset.min), max = Number(sl.dataset.max), unit = sl.dataset.unit, cap = sl.dataset.slider, val = null;
+    var set = function (x) { var r = sl.getBoundingClientRect(), p = Math.max(0, Math.min(1, (x - r.left) / r.width)); val = Math.round(min + p * (max - min)); sl.querySelector('.fill').style.width = 'calc(' + (p * 100) + '% - 12px)'; sl.querySelector('.lbl').textContent = val + unit; };
+    sl.addEventListener('pointerdown', function (e) { sl.setPointerCapture(e.pointerId); set(e.clientX); });
+    sl.addEventListener('pointermove', function (e) { if (e.buttons || e.pointerType === 'touch') { if (sl.hasPointerCapture(e.pointerId)) set(e.clientX); } });
+    sl.addEventListener('pointerup', function () { var d = devById(o.id); if (d && val != null) { if (cap === 'brightness' && !isOn(d)) powerCaps(d).forEach(function (c) { command(d, c.key, true); }); command(d, cap, val); } });
+  });
+  if (o.kind === 'ai') bindComposer(L);
+}
+
+// ============================================================ Thông báo
+function openNotifications() {
+  openOverlay({ kind: 'notif', items: null });
+  api('GET', '/api/notifications').then(function (list) { if (S.overlay && S.overlay.kind === 'notif') { S.overlay.items = list || []; drawOverlay(); } api('POST', '/api/notifications/read-all', {}).then(function () { S.unread = 0; }).catch(function () { }); })
+    .catch(function (e) { if (S.overlay && S.overlay.kind === 'notif') { S.overlay.items = []; S.overlay.err = e.message; drawOverlay(); } });
+}
+function notifSheet() {
+  var o = S.overlay, h = topbar('Thông báo');
+  if (o.err) return h + '<p class="err">' + esc(o.err) + '</p>';
+  if (!o.items) return h + '<div class="skel" style="height:80px"></div>';
+  if (!o.items.length) return h + '<div class="glass empty"><div class="big">🔔</div><h3>Không có thông báo</h3></div>';
+  return h + '<div class="list">' + o.items.slice(0, 60).map(function (n) {
+    return '<div class="glass item"><span class="ic">' + ic(n.severity === 'critical' || n.level === 'critical' ? 'bell' : 'bell') + '</span><span class="grow"><div class="t">' + esc(n.title || n.message) + '</div><div class="s">' + esc(n.body || n.message || '') + '</div><div class="tiny faint">' + esc(new Date(n.created_at || n.createdAt || Date.now()).toLocaleString('vi-VN')) + '</div></span></div>';
+  }).join('') + '</div>';
+}
+
+// ============================================================ Năng lượng & điện mặt trời
+function loadEnergy() {
+  if (!curHome() || S.needLogin) return;
+  var p = S.energyPeriod;
+  Promise.all([
+    api('GET', '/api/solar').catch(function () { return null; }),
+    api('GET', '/api/energy?period=' + (p === 'day' ? 'day' : 'month')).catch(function () { return null; }),
+    api('GET', '/api/solar/history?days=' + (p === 'day' ? 30 : 30)).catch(function () { return null; })
+  ]).then(function (r) { S.solar = r[0]; S[p === 'day' ? 'energyDay' : 'energyMonth'] = r[1]; S.solarHist = r[2]; S.energyLoaded = true; if (S.tab === 'energy') render(); if (S.overlay && S.overlay.kind === 'battery') drawOverlay(); });
+}
+function kw(v) { return v == null ? '–' : num(Math.abs(v), Math.abs(v) < 10 ? 2 : 1); }
+
+function energyView() {
+  var h = '<div class="row between"><div class="h1" style="margin:4px 0">Năng lượng</div><div class="seg" style="padding:4px;border-radius:14px"><button style="padding:8px 14px;font-size:14px" class="' + (S.energyPeriod === 'day' ? 'on' : '') + '" data-period="day">Hôm nay</button><button style="padding:8px 14px;font-size:14px" class="' + (S.energyPeriod === 'month' ? 'on' : '') + '" data-period="month">Tháng</button></div></div>';
+  if (!curHome()) return h + welcomeEmpty();
+  if (S.needLogin) return h + serverLoginCard();
+  if (S.error) return h + errorCard(S.error);
+  if (!S.energyLoaded) return h + '<div class="skel" style="height:300px;margin-top:14px"></div><div class="skel" style="height:180px;margin-top:12px"></div>';
+  var sol = S.solar, live = sol && sol.live, today = sol && sol.today;
+  if (live && live.configured) h += solarHero(sol);
+  if (S.energyPeriod === 'day') {
+    if (live && live.configured && sol.series) h += gridCard(sol) + pvCard(sol);
+    h += consumptionCard(S.energyDay, 'day');
+  } else {
+    h += consumptionCard(S.energyMonth, 'month');
+    if (live && live.configured && S.solarHist) h += pvMonthCard(S.solarHist);
+  }
+  if (live && live.configured) h += socialCard(sol, S.solarHist);
+  if (!(live && live.configured)) h += '<div class="banner">☀️ Chưa cấu hình điện mặt trời trên máy chủ. Vào <b>Giao diện đầy đủ → Điện mặt trời</b> để nhập dàn pin, inverter, pin lưu trữ — trang này sẽ hiện dòng điện trực tiếp, sản lượng và tiết kiệm.</div>';
+  return h;
+}
+
+function solarHero(sol) {
+  var l = sol.live, t = sol.today || {};
+  var pv = l.pv_kw || 0, load = l.load_kw || 0, grid = l.grid_kw || 0, bat = l.battery_kw || 0;
+  var importing = grid > 0.02, exporting = grid < -0.02, charging = bat > 0.02, discharging = bat < -0.02;
+  var status = importing ? 'Đang mua điện lưới' : exporting ? 'Đang bán điện lên lưới' : 'Tự cấp điện';
+  var cls = function (active, rev) { return 'flow' + (active ? '' : ' idle') + (rev ? ' rev' : ''); };
+  var svg = '<svg viewBox="0 0 340 250" width="100%" style="max-height:270px">' +
+    '<defs><linearGradient id="wall" x1="0" x2="1"><stop offset="0" stop-color="#e9edf3"/><stop offset="1" stop-color="#c9d0db"/></linearGradient><linearGradient id="wall2" x1="0" x2="1"><stop offset="0" stop-color="#b9c1ce"/><stop offset="1" stop-color="#9aa3b2"/></linearGradient></defs>' +
+    '<ellipse cx="170" cy="222" rx="150" ry="20" fill="rgba(0,0,0,.35)"/>' +
+    // Thân nhà (isometric)
+    '<polygon points="90,140 170,180 170,225 90,185" fill="url(#wall2)"/><polygon points="170,180 270,130 270,175 170,225" fill="url(#wall)"/>' +
+    '<polygon points="90,140 150,80 230,40 270,130 170,180" fill="#d7dde6"/>' +
+    // Mái + tấm pin
+    '<polygon points="80,140 150,72 236,32 280,128 172,184" fill="#59616d"/>' +
+    '<polygon points="104,132 158,80 228,46 262,118 174,166" fill="#123a63" stroke="#2c6fb3" stroke-width="1.2"/>' +
+    '<path d="M122 118 L190 84 M140 104 L208 70 M157 92 L222 58 M130 127 L196 62 M150 136 L214 75 M170 146 L238 86 M190 155 L250 100" stroke="#2c6fb3" stroke-width="1"/>' +
+    // Cửa sổ + cửa
+    '<polygon points="200,170 240,150 240,175 200,195" fill="#ffd27a" opacity="' + (load > 0.05 ? .95 : .35) + '"/><polygon points="110,170 140,185 140,212 110,197" fill="#59616d"/>' +
+    // Pin lưu trữ + cột điện
+    '<rect x="284" y="150" width="22" height="48" rx="4" fill="#e9edf3" stroke="#9aa3b2"/><rect x="288" y="' + (194 - 40 * (l.battery_soc_pct || 0) / 100) + '" width="14" height="' + (40 * (l.battery_soc_pct || 0) / 100) + '" fill="#34d399" rx="2"/>' +
+    '<path d="M30 220 L40 120 L50 220 M28 140 H52 M30 160 H50" stroke="#9aa3b2" stroke-width="3" fill="none"/>' +
+    // Dòng năng lượng
+    '<path class="' + cls(pv > 0.02, false) + '" d="M185 70 V20" stroke="#FBBF24" stroke-width="3" fill="none"/>' +
+    '<path class="' + cls(importing || exporting, exporting) + '" d="M50 150 C90 150 100 175 140 190" stroke="#3B8BFF" stroke-width="3" fill="none"/>' +
+    (l.has_battery ? '<path class="' + cls(charging || discharging, discharging) + '" d="M230 190 C260 190 270 175 284 172" stroke="#34d399" stroke-width="3" fill="none"/>' : '') +
+    '<path class="' + cls(load > 0.02, false) + '" d="M170 225 V246" stroke="#FF7A1A" stroke-width="3" fill="none"/></svg>';
+  var lbl = function (pos, title, val, unit, extra) { return '<div class="flowlbl" style="' + pos + '">' + title + '<b>' + val + '<small> ' + unit + '</small>' + (extra || '') + '</b></div>'; };
+  return '<div class="glass hero" style="margin-top:14px"><div class="row between"><span class="live' + (l.source === 'real' ? '' : ' est') + '"><i></i>' + (l.source === 'real' ? 'Trực tiếp' : 'Ước tính') + '</span><span class="small muted">' + esc(status) + '</span></div>' +
+    '<div style="position:relative;margin-top:8px">' + svg +
+    lbl('left:0;top:2px', 'Điện mặt trời', kw(pv), 'kW') +
+    (l.has_battery ? lbl('right:0;top:2px;text-align:right', 'Pin lưu trữ', kw(bat), 'kW', ' <small style="color:#34d399">' + num(l.battery_soc_pct, 0) + '%</small>') : '') +
+    lbl('left:0;bottom:30px', 'Lưới điện', kw(grid), 'kW') + lbl('right:0;bottom:30px;text-align:right', 'Nhà dùng', kw(load), 'kW') + '</div>' +
+    '<div class="mini">' +
+    '<div class="glass"><span style="color:var(--yellow)">' + ic('sun') + '</span><div><div class="t">Điện mặt trời</div><div class="s">' + num(t.pv_kwh, 1) + ' kWh hôm nay</div></div></div>' +
+    (l.has_battery ? '<button class="glass" data-battery><span style="color:#34d399">' + ic('battery') + '</span><div><div class="t">Pin ' + num(l.battery_soc_pct, 0) + '%</div><div class="s">' + (charging ? 'Đang sạc' : discharging ? 'Đang xả' : 'Chờ') + ' · xem chi tiết</div></div></button>' : '<div class="glass"><span style="color:#34d399">' + ic('leaf') + '</span><div><div class="t">Tự cung cấp</div><div class="s">' + num(t.self_sufficiency_pct, 0) + '%</div></div></div>') +
+    '<div class="glass"><span style="color:var(--blue)">' + ic('grid') + '</span><div><div class="t">Lưới điện</div><div class="s">Mua ' + num(t.import_kwh, 1) + ' · Bán ' + num(t.export_kwh, 1) + ' kWh</div></div></div>' +
+    '<div class="glass"><span style="color:var(--acc)">' + ic('house2') + '</span><div><div class="t">Tiết kiệm</div><div class="s">' + vnd((t.savings_vnd || 0) + (t.export_income_vnd || 0)) + ' hôm nay</div></div></div>' +
+    '</div></div>';
+}
+
+var gradSeq = 0;
+/** Biểu đồ vùng / đường (SVG). series: [{v:[], color, fill, dash}] */
+function areaChart(labels, series, opts) {
+  opts = opts || {};
+  var W = 340, H = opts.h || 170, pl = 30, pr = 6, pt = 10, pb = 22;
+  var all = []; series.forEach(function (s) { s.v.forEach(function (x) { if (x != null) all.push(x); }); });
+  if (!all.length) return '<p class="note">Chưa có dữ liệu.</p>';
+  var mx = Math.max.apply(null, all.concat([0])), mn = Math.min.apply(null, all.concat([0]));
+  if (mx === mn) mx = mn + 1;
+  var pad = (mx - mn) * 0.1; mx += pad; if (mn < 0) mn -= pad;
+  var n = labels.length, X = function (i) { return pl + (W - pl - pr) * (n <= 1 ? 0 : i / (n - 1)); }, Y = function (v) { return pt + (H - pt - pb) * (1 - (v - mn) / (mx - mn)); };
+  var g = '';
+  for (var k = 0; k <= 3; k++) { var v = mn + (mx - mn) * k / 3, y = Y(v); g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y + '" y2="' + y + '" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 4"/><text x="' + (pl - 5) + '" y="' + (y + 3) + '" fill="#6b7383" font-size="9" text-anchor="end">' + num(v, Math.abs(mx) < 3 ? 1 : 0) + '</text>'; }
+  if (mn < 0) g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="rgba(255,255,255,.25)"/>';
+  var step = Math.ceil(n / 6);
+  labels.forEach(function (l, i) { if (i % step === 0) g += '<text x="' + X(i) + '" y="' + (H - 6) + '" fill="#6b7383" font-size="9" text-anchor="middle">' + esc(l) + '</text>'; });
+  var uid = 'g' + (++gradSeq);
+  series.forEach(function (s, si) {
+    var pts = []; s.v.forEach(function (v, i) { if (v != null) pts.push([X(i), Y(v)]); });
+    if (!pts.length) return;
+    var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
+    if (s.fill) g += '<defs><linearGradient id="' + uid + si + '" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + s.color + '" stop-opacity=".45"/><stop offset="1" stop-color="' + s.color + '" stop-opacity="0"/></linearGradient></defs><path d="' + d + ' L' + pts[pts.length - 1][0] + ' ' + Y(Math.max(0, mn)) + ' L' + pts[0][0] + ' ' + Y(Math.max(0, mn)) + 'Z" fill="url(#' + uid + si + ')"/>';
+    g += '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2"' + (s.dash ? ' stroke-dasharray="4 4"' : '') + ' stroke-linejoin="round"/>';
+  });
+  if (opts.now != null && opts.now >= 0) g += '<line x1="' + X(opts.now) + '" x2="' + X(opts.now) + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="rgba(255,255,255,.3)"/>';
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%">' + g + '</svg>';
+}
+function legend(items) { return '<div class="row wrap small muted" style="gap:14px;margin-top:6px">' + items.map(function (i) { return '<span class="row" style="gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:' + i[0] + '"></i>' + i[1] + '</span>'; }).join('') + '</div>'; }
+
+function gridCard(sol) {
+  var t = sol.today || {}, s = sol.series;
+  var buy = sol.buy_price_vnd || 0;
+  return '<div class="h2">Điện lưới hôm nay <span class="price">' + vnd((t.import_kwh || 0) * buy) + '</span></div><div class="glass card">' +
+    '<div class="kpis"><div class="kpi"><b style="color:var(--blue)">' + num(t.import_kwh, 1) + '<small>kWh</small></b><span>Mua vào</span></div><span class="op">−</span>' +
+    '<div class="kpi"><b style="color:var(--green)">' + num(t.export_kwh, 1) + '<small>kWh</small></b><span>Bán ra</span></div><span class="op">·</span>' +
+    '<div class="kpi"><b>' + num(t.load_kwh, 1) + '<small>kWh</small></b><span>Nhà dùng</span></div></div>' +
+    areaChart(s.labels, [{ v: s.grid.map(function (v) { return v == null ? null : v; }), color: '#3B8BFF', fill: true }, { v: s.load, color: '#FF7A1A' }], { now: s.now_index }) +
+    legend([['#3B8BFF', 'Lưới (+ mua / − bán)'], ['#FF7A1A', 'Nhà dùng']]) + '</div>';
+}
+function pvCard(sol) {
+  var t = sol.today || {}, s = sol.series;
+  return '<div class="h2">Sản lượng điện mặt trời</div><div class="glass card">' +
+    '<div class="kpis"><div class="kpi"><b style="color:var(--yellow)">' + num(t.pv_kwh, 1) + '<small>kWh</small></b><span>Hôm nay</span></div><span class="op">·</span>' +
+    '<div class="kpi"><b>' + num(t.peak_kw, 2) + '<small>kW</small></b><span>Đỉnh ' + esc(t.peak_at || '') + '</span></div><span class="op">·</span>' +
+    '<div class="kpi"><b>' + num(t.tomorrow_forecast_kwh, 1) + '<small>kWh</small></b><span>Dự báo mai</span></div></div>' +
+    areaChart(s.labels, [{ v: s.pv, color: '#FBBF24', fill: true }, { v: s.pv_yesterday || [], color: 'rgba(255,255,255,.35)', dash: true }, { v: s.pv_forecast || [], color: '#22D3EE', dash: true }], { now: s.now_index }) +
+    legend([['#FBBF24', 'Hôm nay'], ['rgba(255,255,255,.35)', 'Hôm qua'], ['#22D3EE', 'Dự báo']]) + '</div>';
+}
+function barChart(labels, values, opts) {
+  opts = opts || {};
+  var W = 340, H = 170, pb = 22, pt = 26, n = values.length; if (!n) return '<p class="note">Chưa có dữ liệu.</p>';
+  var mx = Math.max.apply(null, values.map(function (v) { return v || 0; }).concat([0.001]));
+  var bw = (W - 10) / n, g = '', hi = opts.hi == null ? -1 : opts.hi;
+  values.forEach(function (v, i) {
+    var h = (H - pt - pb) * (v || 0) / mx, x = 5 + i * bw + bw * 0.18, w = bw * 0.64, y = H - pb - h;
+    g += '<rect x="' + x + '" y="' + (pt) + '" width="' + w + '" height="' + (H - pt - pb) + '" rx="' + Math.min(6, w / 2) + '" fill="rgba(255,255,255,.04)"/>';
+    g += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + Math.max(h, 0) + '" rx="' + Math.min(6, w / 2) + '" fill="' + (i === hi ? '#FF7A1A' : (opts.color || 'rgba(255,255,255,.28)')) + '"/>';
+    if (i === hi && v) g += '<text x="' + (x + w / 2) + '" y="' + (y - 7) + '" fill="#fff" font-size="10" font-weight="700" text-anchor="middle">' + num(v, 1) + '</text>';
+    var step = Math.ceil(n / 8); if (i % step === 0 || i === hi) g += '<text x="' + (x + w / 2) + '" y="' + (H - 6) + '" fill="' + (i === hi ? '#fff' : '#6b7383') + '" font-size="9" text-anchor="middle">' + esc(labels[i]) + '</text>';
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%">' + g + '</svg>';
+}
+function consumptionCard(e, period) {
+  if (!e) return '<div class="h2">Điện tiêu thụ</div><div class="glass card note">Chưa có số liệu điện năng.</div>';
+  var hi = period === 'day' ? new Date().getHours() : new Date().getDate() - 1;
+  var h = '<div class="h2">Điện tiêu thụ ' + (period === 'day' ? 'hôm nay' : 'tháng này') + ' <span class="price">' + vnd(e.estimated_cost_vnd) + '</span></div><div class="glass card">' +
+    '<div class="kpis"><div class="kpi"><b>' + num(e.total_kwh, 2) + '<small>kWh</small></b><span>Tổng</span></div><span class="op">·</span>' +
+    '<div class="kpi"><b>' + num(e.current_watts, 0) + '<small>W</small></b><span>Đang dùng</span></div><span class="op">·</span>' +
+    '<div class="kpi"><b style="color:' + (e.change_percent > 0 ? '#ff8a94' : '#4ade80') + '">' + (e.change_percent > 0 ? '+' : '') + num(e.change_percent, 0) + '<small>%</small></b><span>So với kỳ trước</span></div></div>' +
+    barChart(e.labels || [], e.values || [], { hi: hi }) + '<div class="tiny faint">Giá điện ' + vnd(e.price_per_kwh) + '/kWh</div></div>';
+  var rank = (e.ranking || []).slice(0, 6);
+  if (rank.length) {
+    h += '<div class="h2">Thiết bị dùng nhiều điện</div><div class="glass card" style="padding:4px 16px">' + rank.map(function (r, i) {
+      var t = r.device_type === 'camera' ? 'camera' : devIcon({ device_type: r.device_type, name: r.name, capabilities: [] });
+      return '<div class="rank"><span class="ic">' + ic(t) + '<em style="background:' + ['#FF7A1A', '#FBBF24', '#A3E635', '#22D3EE', '#A78BFA', '#94A3B8'][i] + '">' + (i + 1) + '</em></span><div class="grow"><div class="row between"><b style="font-size:14.5px">' + esc(r.name) + '</b><span class="price" style="padding:4px 8px">' + vnd(r.cost_vnd) + '</span></div>' +
+        '<div class="small muted">' + num(r.kwh, 2) + ' kWh · ' + num(r.percent, 0) + '% tổng · ' + esc(r.room || '') + '</div><div class="bar"><i style="width:' + Math.max(3, r.percent || 0) + '%"></i></div></div></div>';
+    }).join('') + '</div>';
+  }
+  return h;
+}
+function pvMonthCard(hist) {
+  var days = (hist && hist.days) || [];
+  var total = days.reduce(function (a, d) { return a + (d.pv_kwh || 0); }, 0), save = days.reduce(function (a, d) { return a + (d.savings_vnd || 0); }, 0);
+  return '<div class="h2">Điện mặt trời 30 ngày</div><div class="glass card"><div class="kpis"><div class="kpi"><b style="color:var(--yellow)">' + num(total, 0) + '<small>kWh</small></b><span>Sản lượng</span></div><span class="op">·</span><div class="kpi"><b style="color:#4ade80">' + vnd(save) + '</b><span>Tiết kiệm</span></div></div>' +
+    barChart(days.map(function (d) { return d.date.slice(8); }), days.map(function (d) { return d.pv_kwh || 0; }), { hi: days.length - 1, color: 'rgba(251,191,36,.45)' }) + '</div>';
+}
+function socialCard(sol, hist) {
+  var days = (hist && hist.days) || [];
+  var pv = days.reduce(function (a, d) { return a + (d.pv_kwh || 0); }, 0) || (sol.today && sol.today.pv_kwh) || 0;
+  var co2 = days.reduce(function (a, d) { return a + (d.co2_kg || 0); }, 0) || pv * ((sol.config && sol.config.co2_kg_per_kwh) || 0.66);
+  var coal = pv * 0.4, trees = co2 / 20;
+  return '<div class="h2">Đóng góp cho môi trường <small>30 ngày</small></div><div class="glass card social">' +
+    '<div><div class="e">⛏️</div><b>' + num(coal, coal < 100 ? 1 : 0) + '</b><br><small>kg than tiết kiệm</small></div>' +
+    '<div><div class="e">☁️</div><b>' + num(co2, co2 < 100 ? 1 : 0) + '</b><br><small>kg CO₂ giảm</small></div>' +
+    '<div><div class="e">🌳</div><b>' + num(trees, 1) + '</b><br><small>cây xanh tương đương</small></div></div>';
+}
+
+function openBattery() { openOverlay({ kind: 'battery' }); }
+function batterySheet() {
+  var sol = S.solar, l = sol && sol.live, t = (sol && sol.today) || {};
+  var h = topbar('Pin lưu trữ');
+  if (!l || !l.has_battery) return h + '<p class="muted">Hệ thống chưa có pin lưu trữ.</p>';
+  var soc = l.battery_soc_pct || 0, bat = l.battery_kw || 0, charging = bat > 0.02, discharging = bat < -0.02;
+  var usable = Math.max(0, (soc - (l.battery_floor_pct || 10)) / 100 * (l.battery_kwh || 0)), backupH = l.load_kw > 0.01 ? usable / l.load_kw : null;
+  var cells = ''; for (var i = 0; i < 8; i++) cells += '<i class="' + (soc >= (i + 0.5) * 12.5 ? 'on' : '') + '"></i>';
+  var mode = sol.modes && sol.config ? sol.modes[sol.config.mode] : '';
+  h += '<div class="glass card batt"><div class="grow"><div class="big">' + num(soc, 0) + '%</div>' +
+    '<div style="margin-top:12px"><b style="font-size:19px">' + (charging ? 'Đang sạc' : discharging ? 'Đang xả' : 'Chờ') + '</b><div class="small muted">Trạng thái</div></div>' +
+    '<div style="margin-top:12px"><b style="font-size:19px">' + kw(bat) + ' kW</b><div class="small muted">Công suất</div></div>' +
+    '<div style="margin-top:12px"><b style="font-size:19px">' + (backupH == null ? '–' : (Math.floor(backupH) + ' giờ ' + Math.round((backupH % 1) * 60) + ' phút')) + '</b><div class="small muted">Dự phòng (tải hiện tại)</div></div></div><div class="cell">' + cells + '</div></div>' +
+    '<div class="grid" style="margin-top:12px"><div class="glass card"><div class="small muted">Chế độ</div><div class="b" style="margin-top:4px">' + esc(mode || '–') + '</div></div>' +
+    '<div class="glass card"><div class="small muted">Dự trữ</div><div class="b" style="margin-top:4px">' + num(l.battery_reserve_pct, 0) + '% – 100%</div></div>' +
+    '<div class="glass card"><div class="small muted">Dung lượng</div><div class="b" style="margin-top:4px">' + num(l.battery_kwh, 1) + ' kWh</div></div>' +
+    '<div class="glass card"><div class="small muted">Sạc / xả hôm nay</div><div class="b" style="margin-top:4px">' + num(t.battery_charge_kwh, 1) + ' / ' + num(t.battery_discharge_kwh, 1) + ' kWh</div></div></div>';
+  if (sol.series && sol.series.soc) h += '<div class="h2">Xu hướng pin hôm nay</div><div class="glass card">' + areaChart(sol.series.labels, [{ v: sol.series.soc, color: '#34d399', fill: true }], { now: sol.series.now_index }) + '</div>';
+  return h;
+}
+
+// ============================================================ Trợ lý AI
+var SUGS = ['Bật đèn phòng khách', 'Tắt hết đèn', 'Nhiệt độ trong nhà bao nhiêu?', 'Hôm nay điện mặt trời được bao nhiêu?', 'Thời tiết hôm nay thế nào?', 'Gợi ý món ăn tối nay'];
+function openAi() { openOverlay({ kind: 'ai' }); }
+function aiSheet() {
+  var h = topbar('Trợ lý AI');
+  h += '<div class="chat">' + (S.chat.length ? '' : '<div class="glass card"><div class="b">Xin chào! 👋</div><p class="note" style="margin:6px 0 12px">Hỏi tôi bất cứ điều gì — kiến thức, thời tiết, nấu ăn… — hoặc ra lệnh cho ngôi nhà bằng lời nói tự nhiên.</p><div class="sugs">' + SUGS.map(function (s) { return '<button class="chip" data-sug="' + esc(s) + '">' + esc(s) + '</button>'; }).join('') + '</div></div>') +
+    S.chat.map(function (m) { return '<div class="msg ' + m.role + '">' + (m.role === 'bot' ? rich(m.text) : esc(m.text)) + '</div>'; }).join('') +
+    (S.chatBusy ? '<div class="msg bot"><span class="typing"><i></i><i></i><i></i></span></div>' : '') + '</div>';
+  return h;
+}
+function rich(t) { return esc(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>'); }
+function composerHtml() {
+  return '<div class="composer"><form class="in" data-ask><input name="q" placeholder="Hỏi hoặc ra lệnh…" autocomplete="off" maxlength="2000">' +
+    (IN_APP ? '<button type="button" data-mic aria-label="Nói">' + ic('mic') + '</button>' : '') + '<button class="send" type="submit" aria-label="Gửi">' + ic('send') + '</button></form></div>';
+}
+function bindComposer(L) {
+  var f = L.querySelector('[data-ask]'); if (!f) return;
+  f.onsubmit = function (e) { e.preventDefault(); var v = f.q.value; f.q.value = ''; askAi(v); };
+  var mic = L.querySelector('[data-mic]'); if (mic) mic.onclick = function () { voiceAsk(mic, f.q); };
+}
+function askAi(text) {
+  text = String(text || '').trim(); if (!text || S.chatBusy) return;
+  var past = S.chat.filter(function (m) { return !m.err; }).slice(-12).map(function (m) { return { role: m.role === 'me' ? 'user' : 'assistant', content: m.text }; });
+  S.chat.push({ role: 'me', text: text }); S.chatBusy = true; drawOverlay();
+  api('POST', '/api/assistant/chat', { message: text, history: past }, { timeout: 150000 })
+    .then(function (r) { S.chat.push({ role: 'bot', text: (r && r.text) || 'Đã xong.' }); if (r && r.actions && r.actions.length) loadAll(true); })
+    .catch(function (e) { S.chat.push({ role: 'bot', text: 'Xin lỗi, chưa trả lời được: ' + e.message, err: true }); })
+    .then(function () { S.chatBusy = false; if (S.overlay && S.overlay.kind === 'ai') drawOverlay(); });
+}
+/** Hỏi bằng giọng nói: micro của điện thoại (app) → Whisper trên Server (tiếng Việt). */
+var micId = null;
+function voiceAsk(btn, input) {
+  if (micId) { B.send({ cmd: 'mic.stop', id: micId }); return; }
+  var id = micId = 'm' + Date.now().toString(36);
+  btn.classList.add('rec');
+  B.cb[id] = function (e) {
+    if (e.type === 'level' || e.type === 'speech') return;
+    delete B.cb[id]; micId = null; btn.classList.remove('rec');
+    if (e.type === 'error') { toast(e.message); return; }
+    if (!e.spoke) { toast('Chưa nghe rõ, thử lại nhé.'); return; }
+    input.value = 'Đang nhận dạng…';
+    call('api', { method: 'POST', path: '/api/english/stt?lang=vi', bodyBase64: e.wav, contentType: 'audio/wav', timeout: 90000 }).then(parseResp)
+      .then(function (r) { input.value = ''; if (r && r.text) askAi(r.text); else toast('Chưa nghe rõ, thử lại nhé.'); })
+      .catch(function (er) { input.value = ''; toast(/409|Whisper|model/i.test(er.message) ? 'Máy chủ chưa có model nhận dạng giọng nói (Whisper).' : er.message); });
+  };
+  B.send({ cmd: 'mic.start', id: id, maxMs: 12000, silenceMs: 1200 });
+}
+
+document.addEventListener('visibilitychange', function () { if (!document.hidden && curHome() && !S.overlay) loadAll(true); });
+// Xem thử: /m/index.html?tab=energy mở thẳng một tab.
+(function () { var q = /[?&]tab=(home|rooms|energy|me)/.exec(location.search); if (q) S.tab = q[1]; })();
+// Xem thử: ?open=battery | ai | <tên thiết bị> mở thẳng trang con (sau khi tải dữ liệu).
+setTimeout(function () {
+  var o = /[?&]open=([^&]+)/.exec(location.search); if (!o) return; var v = decodeURIComponent(o[1]);
+  if (v === 'battery') openBattery(); else if (v === 'ai') openAi();
+  else { var d = S.devices.find(function (x) { return x.name.toLowerCase().indexOf(v.toLowerCase()) >= 0; }); if (d) openDevice(d.id); }
+}, 2500);
+boot();
+if (S.tab === 'energy') loadEnergy();
+</script>
+</body>
+</html>

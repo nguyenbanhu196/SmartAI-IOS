@@ -17,8 +17,8 @@
     <ApplicationTitle>SmartAI</ApplicationTitle>
     <ApplicationId>com.smarthomeai.smartai</ApplicationId>
     <!-- Cập nhật online so phiên bản này với tag "vX.Y.Z" của GitHub Release (nhớ sửa cả MauiProgram.AppVersion trong App.cs). -->
-    <ApplicationDisplayVersion>1.2.1</ApplicationDisplayVersion>
-    <ApplicationVersion>4</ApplicationVersion>
+    <ApplicationDisplayVersion>1.2.2</ApplicationDisplayVersion>
+    <ApplicationVersion>5</ApplicationVersion>
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
@@ -36,6 +36,8 @@
     <MauiIcon Include="Resources\AppIcon\appicon.svg" Color="#071330" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#071330" BaseSize="160,160" />
     <MauiImage Include="Resources\Images\logo.svg" BaseSize="128,128" />
+    <!-- Giao diện SmartAI Home (đăng nhập số điện thoại / email): Resources/Raw/home/index.html → tệp trong gói app -->
+    <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

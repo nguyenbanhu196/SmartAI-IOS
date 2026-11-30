@@ -10,7 +10,7 @@ namespace SmartAI;
 /// </summary>
 public static class SmartHomeServer
 {
-    static HttpClient Client(string host, bool https, int seconds)
+    internal static HttpClient Client(string host, bool https, int seconds)
     {
         var tls = new HttpClientHandler();
         if (https) tls.ServerCertificateCustomValidationCallback = (req, _, _, errors) =>
@@ -18,47 +18,60 @@ public static class SmartHomeServer
         return new HttpClient(tls) { Timeout = TimeSpan.FromSeconds(seconds) };
     }
 
-    static string Base(string host, int port, bool https) => $"{(https ? "https" : "http")}://{host}:{port}";
+    internal static string Base(string host, int port, bool https) => $"{(https ? "https" : "http")}://{host}:{port}";
+
+    /// <summary>IP / tên trong mạng nội bộ (LAN, Tailscale 100.64/10, .local) — không đi qua NAT của router.</summary>
+    public static bool IsPrivateHost(string host)
+    {
+        if (host.EndsWith(".local", StringComparison.OrdinalIgnoreCase) || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!System.Net.IPAddress.TryParse(host, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
+        var b = ip.GetAddressBytes();
+        return b[0] == 10 || b[0] == 127 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168)
+               || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and <= 127);
+    }
 
     /// <summary>1 = SmartHome AI Server, 0 = có trả lời nhưng không phải SmartHome, -1 = không kết nối được.</summary>
-    static async Task<int> ProbeAsync(string host, int port, bool https, int seconds = 6)
+    internal static async Task<int> ProbeAsync(string host, int port, bool https, int seconds = 6, CancellationToken ct = default)
     {
         try
         {
             using var http = Client(host, https, seconds);
-            using var resp = await http.GetAsync(Base(host, port, https) + "/api/public/ping");
-            var text = await resp.Content.ReadAsStringAsync();
+            using var resp = await http.GetAsync(Base(host, port, https) + "/api/public/ping", ct);
+            var text = await resp.Content.ReadAsStringAsync(ct);
             return resp.IsSuccessStatusCode && text.Contains("SmartHome") ? 1 : 0;
         }
         catch { return -1; }
     }
 
-    static string Unreachable(string host, int port) =>
-        $"Không kết nối được máy chủ {host}:{port}. Kiểm tra IP, cổng, kết nối mạng (Wi-Fi / 4G) và máy chủ SmartHome AI đang chạy.";
-    static string NotSmartHome(string host, int port) =>
-        $"{host}:{port} không phải SmartHome AI Server. Kiểm tra lại IP và cổng (mặc định 5090).";
+    public const string UnreachableText = "Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại.";
 
-    /// <summary>Tự dò kiểu kết nối: thử http rồi https (cổng 443 / 8443 / 5443: https trước). Trả về true nếu là https.</summary>
+    /// <summary>Thông báo khi không kết nối được (IP LAN / IP Public / DDNS).</summary>
+    internal static Task<string> UnreachableAsync(string host, int port) => Task.FromResult(UnreachableText);
+
+    static string NotSmartHome(string host, int port) =>
+        $"{host}:{port} không phải SmartHome AI Server. Kiểm tra lại IP và cổng Application Server (mặc định 6060).";
+
+    /// <summary>
+    /// Tự dò kiểu kết nối: thử http và https cùng lúc trên đúng cổng đã nhập (IP Public / DDNS chờ lâu hơn vì đi qua Internet).
+    /// Trả về true nếu là https.
+    /// </summary>
     public static async Task<bool> DetectHttpsAsync(string host, int port, string scheme = "")
     {
+        var seconds = IsPrivateHost(host) ? 6 : 12;
         bool[] order = scheme == "https" ? [true] : scheme == "http" ? [false]
             : ServerConfig.LikelyHttps(port) ? [true, false] : [false, true];
-        bool answered = false;
-        foreach (var https in order)
-        {
-            var r = await ProbeAsync(host, port, https);
-            if (r == 1) return https;
-            if (r == 0) answered = true;
-        }
-        throw new Exception(answered ? NotSmartHome(host, port) : Unreachable(host, port));
+        var tasks = order.Select(h => ProbeAsync(host, port, h, seconds)).ToArray();
+        var results = await Task.WhenAll(tasks);
+        for (var i = 0; i < order.Length; i++) if (results[i] == 1) return order[i];
+        throw new Exception(results.Any(r => r == 0) ? NotSmartHome(host, port) : await UnreachableAsync(host, port));
     }
 
     /// <summary>Kiểm tra địa chỉ là SmartHome AI Server với kiểu kết nối đã biết. Lỗi → ngoại lệ có thông báo.</summary>
     public static async Task PingAsync(string host, int port, bool https)
     {
-        var r = await ProbeAsync(host, port, https, 8);
+        var r = await ProbeAsync(host, port, https, IsPrivateHost(host) ? 8 : 12);
         if (r == 1) return;
-        throw new Exception(r == 0 ? NotSmartHome(host, port) : Unreachable(host, port));
+        throw new Exception(r == 0 ? NotSmartHome(host, port) : await UnreachableAsync(host, port));
     }
 
     /// <summary>Đăng nhập tài khoản của SmartHome Server → (access_token, user dạng JSON).</summary>
@@ -71,8 +84,8 @@ public static class SmartHomeServer
             // client = "web": giao diện mở trong app là giao diện web của Server (quyền "Cho phép đăng nhập Web").
             resp = await http.PostAsJsonAsync(Base(host, port, https) + "/api/auth/login", new { username = user, password = pass, client = "web" });
         }
-        catch (TaskCanceledException) { throw new Exception($"Máy chủ {host}:{port} phản hồi quá lâu — vui lòng thử lại."); }
-        catch (HttpRequestException) { throw new Exception(Unreachable(host, port)); }
+        catch (TaskCanceledException) { throw new Exception(UnreachableText); }
+        catch (HttpRequestException) { throw new Exception(await UnreachableAsync(host, port)); }
         using (resp)
         {
             var text = await resp.Content.ReadAsStringAsync();
@@ -201,7 +214,7 @@ public class ConnectPage : ContentPage
         if (pass.Length == 0) { ShowError("Vui lòng nhập mật khẩu."); return; }
         if (p.host.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(p.host, @"^[A-Za-z0-9.\-]+$"))
         { ShowError("IP máy chủ không hợp lệ — nhập IP hoặc tên miền, vd. 192.168.1.10 hoặc nha.ddns.net."); return; }
-        if (!int.TryParse(_port.Text, out var port) || port is < 1 or > 65535) { ShowError("Port không hợp lệ (1–65535, mặc định 5090)."); return; }
+        if (!int.TryParse(_port.Text, out var port) || port is < 1 or > 65535) { ShowError("Port không hợp lệ (1–65535, mặc định 6060)."); return; }
 
         _login.IsEnabled = false; _login.Text = "Đang kết nối...";
         try

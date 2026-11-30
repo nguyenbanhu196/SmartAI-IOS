@@ -18,12 +18,19 @@ public sealed class CloudHome
     public string Name { get; set; } = "";
     public string Type { get; set; } = "local_ip";
     public string Host { get; set; } = "";
-    public int Port { get; set; } = 5090;
+    public int Port { get; set; } = 6060;
     public bool Https { get; set; }
+
+    /// <summary>Địa chỉ từ xa (IP Public / tên miền DDNS + cổng NAT) — dùng khi ở ngoài mạng nhà (4G, Wi-Fi khác). Rỗng = không có.</summary>
+    public string RemoteHost { get; set; } = "";
+    public int RemotePort { get; set; } = 6060;
+    public bool RemoteHttps { get; set; }
 
     public string TypeLabel => Type switch { "public_ip" => "IP Public", "ddns" => "DDNS", _ => "IP Local" };
     public bool UseHttps => ServerConfig.UseHttps(Port, Https);
-    public string Address => $"{Host}:{Port}";
+    public string Address => string.IsNullOrEmpty(Host) ? RemoteAddress : $"{Host}:{Port}";
+    public bool HasRemote => !string.IsNullOrWhiteSpace(RemoteHost);
+    public string RemoteAddress => HasRemote ? $"{RemoteHost}:{RemotePort}" : "";
 }
 
 /// <summary>
@@ -108,7 +115,7 @@ public static class Cloud
 
     public static void Logout()
     {
-        Token = ""; ResumeHome = false;
+        Token = ""; ResumeHome = false; HomeApi.Reset();
         Preferences.Remove("cloud_homes");
     }
 
@@ -142,13 +149,21 @@ public static class Cloud
         return list;
     }
 
-    /// <summary>Mở giao diện SmartHome AI của một nhà (đăng nhập tài khoản của SmartHome Server trên trang web như trước).</summary>
-    public static void OpenHome(CloudHome h)
+    /// <summary>
+    /// Mở giao diện ĐẦY ĐỦ của SmartHome AI Server (giống phần mềm Client) cho một nhà — từ trang Cài đặt của giao diện SmartAI Home.
+    /// Đã lưu tài khoản Server cho nhà → vào thẳng (không phải đăng nhập lại trên web).
+    /// </summary>
+    public static async Task OpenFullAsync(CloudHome h)
     {
-        ServerConfig.Type = h.Type; ServerConfig.Host = h.Host; ServerConfig.Port = h.Port; ServerConfig.Https = h.UseHttps;
-        ResumeHome = true;
+        var ep = await HomeApi.ResolveAsync(h);
+        ServerConfig.Type = h.Type; ServerConfig.Host = ep.Host; ServerConfig.Port = ep.Port; ServerConfig.Https = ep.Https;
+        try { ServerSession.Pending = await HomeApi.SessionAsync(h); } catch { ServerSession.Pending = null; }
+        ResumeHome = false;
         App.Show(new WebPage());
     }
+
+    /// <summary>Màn hình chính khi đăng nhập bằng số điện thoại / email: giao diện SmartAI Home (điều khiển nhà, năng lượng, điện mặt trời).</summary>
+    public static void ShowMain() => App.Show(new HomeAppPage());
 
     /// <summary>Trang đầu tiên khi mở app.</summary>
     public static Page StartPage()
@@ -156,7 +171,7 @@ public static class Cloud
         if (IsCloudMode)
         {
             if (!LoggedIn) return new CloudLoginPage();
-            return ResumeHome && ServerConfig.IsConfigured ? new WebPage() : new HomesPage();
+            return new HomeAppPage();
         }
         // "Ghi nhớ" + chưa Đăng xuất → tự đăng nhập lại (lấy phiên mới) rồi mở giao diện.
         if (ServerConfig.AutoLogin && ServerConfig.Remember && ServerConfig.IsConfigured && ServerConfig.User.Length > 0) return new ConnectPage(autoLogin: true);
@@ -166,7 +181,7 @@ public static class Cloud
     /// <summary>Từ giao diện web quay về: danh sách nhà (chế độ tài khoản) hoặc màn hình đăng nhập máy chủ.</summary>
     public static void BackToStart()
     {
-        if (IsCloudMode && LoggedIn) { ResumeHome = false; App.Show(new HomesPage()); }
+        if (IsCloudMode && LoggedIn) { ResumeHome = false; ShowMain(); }
         else if (IsCloudMode) App.Show(new CloudLoginPage());
         else App.Show(new ConnectPage());
     }

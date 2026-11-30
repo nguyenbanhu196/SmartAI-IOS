@@ -81,6 +81,18 @@ public class SmartAIChromeClient(WebViewHandler handler) : MauiWebChromeClient(h
         });
     }
 
+    /// <summary>Cầu nối trang web → app: window.prompt('smartai:bridge', json) — trả lời ngay (không hiện hộp thoại), kết quả gửi lại qua NativeBridge.</summary>
+    public override bool OnJsPrompt(Android.Webkit.WebView? view, string? url, string? message, string? defaultValue, JsPromptResult? result)
+    {
+        if (message == "smartai:bridge")
+        {
+            result?.Confirm("");
+            if (handler.VirtualView is Microsoft.Maui.Controls.WebView web) NativeBridge.Handle(web, view?.Url ?? url, defaultValue ?? "");
+            return true;
+        }
+        return base.OnJsPrompt(view, url, message, defaultValue, result);
+    }
+
     public override void OnShowCustomView(View? view, ICustomViewCallback? callback)
     {
         var activity = Platform.CurrentActivity;

@@ -1,0 +1,142 @@
+using System.Text.Json;
+
+namespace SmartAI;
+
+/// <summary>
+/// Màn hình chính khi đăng nhập bằng số điện thoại / email: giao diện "SmartAI Home" (Resources/Raw/home — HTML/CSS/JS đóng gói trong app)
+/// gồm Trang chủ (thiết bị, phòng), chi tiết thiết bị (đèn, điều hòa, rèm, khoá…), Năng lượng / điện mặt trời, Trợ lý AI, Cài đặt.
+/// Dữ liệu lấy từ SmartHome Server của nhà đang chọn qua HomeApi (tự chọn IP trong nhà / IP Public / DDNS).
+/// Giao diện đầy đủ giống phần mềm Client chỉ mở khi chọn "Giao diện đầy đủ" hoặc đăng nhập bằng IP máy chủ.
+/// </summary>
+public class HomeAppPage : ContentPage
+{
+    private readonly WebView _web = new() { BackgroundColor = Color.FromArgb("#0E1116") };
+
+    public HomeAppPage()
+    {
+        BackgroundColor = Color.FromArgb("#0E1116");
+        NavigationPage.SetHasNavigationBar(this, false);
+        Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific.Page.SetUseSafeArea(this, true);
+        Cloud.Mode = "cloud";
+        _web.Source = new UrlWebViewSource { Url = "home/index.html" };
+        Content = _web;
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        _ = _web.EvaluateJavaScriptAsync(NativeBridge.Wrap("window.SmartHome&&window.SmartHome.back()"));
+        return true;
+    }
+
+    private static Page Main() => new HomeAppPage();
+
+    /// <summary>Lệnh từ giao diện SmartAI Home (NativeBridge).</summary>
+    public static async Task HandleAsync(WebView web, string id, string cmd, JsonElement m)
+    {
+        try
+        {
+            switch (cmd)
+            {
+                case "state":
+                    NativeBridge.Reply(web, id, await StateAsync());
+                    return;
+
+                case "select":
+                    HomeApi.CurrentId = NativeBridge.Str(m, "homeId") ?? "";
+                    NativeBridge.Reply(web, id, await StateAsync());
+                    return;
+
+                case "api":
+                {
+                    var method = NativeBridge.Str(m, "method") ?? "GET";
+                    var path = NativeBridge.Str(m, "path") ?? "";
+                    string? body = m.TryGetProperty("body", out var b) && b.ValueKind != JsonValueKind.Null && b.ValueKind != JsonValueKind.Undefined
+                        ? b.ValueKind == JsonValueKind.String ? b.GetString() : b.GetRawText() : null;
+                    var timeout = NativeBridge.Int(m, "timeout");
+                    try
+                    {
+                        byte[]? raw = NativeBridge.Str(m, "bodyBase64") is { Length: > 0 } b64 ? Convert.FromBase64String(b64) : null;
+                        var (status, text) = await HomeApi.CallAsync(method, path, body, timeout > 0 ? Math.Min(timeout / 1000, 180) : 30, raw, NativeBridge.Str(m, "contentType"));
+                        NativeBridge.Reply(web, id, new { status, body = text });
+                    }
+                    catch (HomeNeedLoginException ex) { NativeBridge.Fail(web, id, ex.Message, needLogin: true); }
+                    catch (Exception ex) when (ex.Message.Contains("Sai tài khoản") || ex.Message.Contains("không được phép"))
+                    { NativeBridge.Fail(web, id, ex.Message, needLogin: true); }
+                    return;
+                }
+
+                case "login":
+                {
+                    // Lưu tài khoản SmartHome Server cho nhà đang chọn (đăng nhập thử trước khi lưu).
+                    var h = HomeApi.Current ?? throw new Exception("Chưa có nhà nào.");
+                    var user = (NativeBridge.Str(m, "user") ?? "").Trim();
+                    var pass = NativeBridge.Str(m, "pass") ?? "";
+                    if (user.Length == 0 || pass.Length == 0) throw new Exception("Nhập tài khoản và mật khẩu của SmartHome Server.");
+                    var ep = await HomeApi.ResolveAsync(h, fresh: true);
+                    await SmartHomeServer.LoginAsync(ep.Host, ep.Port, ep.Https, user, pass);
+                    await HomeApi.SetCredAsync(h.Id, user, pass);
+                    NativeBridge.Reply(web, id, await StateAsync());
+                    return;
+                }
+
+                case "nav":
+                    await NavAsync(web, id, NativeBridge.Str(m, "to") ?? "");
+                    return;
+
+                default:
+                    NativeBridge.Fail(web, id, "Lệnh không hỗ trợ: " + cmd);
+                    return;
+            }
+        }
+        catch (Exception ex) { NativeBridge.Fail(web, id, ex.Message); }
+    }
+
+    private static async Task<object> StateAsync()
+    {
+        List<CloudHome> homes;
+        try { homes = await Cloud.GetHomesAsync(); } catch { homes = Cloud.CachedHomes; }
+        var cur = HomeApi.Current;
+        var list = new List<object>();
+        foreach (var h in homes)
+            list.Add(new { id = h.Id, name = h.Name, address = h.Host.Length > 0 ? $"{h.Host}:{h.Port}" : "", remote = h.RemoteAddress, hasCred = await HomeApi.GetCredAsync(h.Id) != null });
+        return new
+        {
+            account = Cloud.Account, nickname = Cloud.Nickname, display = Cloud.DisplayName, version = MauiProgram.AppVersion,
+            offline = Cloud.Offline, current = cur?.Id, homes = list, platform = DeviceInfo.Platform.ToString(),
+        };
+    }
+
+    private static Task NavAsync(WebView web, string id, string to) => MainThread.InvokeOnMainThreadAsync(async () =>
+    {
+        switch (to)
+        {
+            case "homes": App.Show(new HomesPage()); break;
+            case "addHome": App.Show(new HomeEditPage(null, Cloud.CachedHomes, Main)); break;
+            case "editHome":
+                if (HomeApi.Current is { } h) App.Show(new HomeEditPage(h, Cloud.CachedHomes, Main));
+                else App.Show(new HomeEditPage(null, Cloud.CachedHomes, Main));
+                break;
+            case "account": App.Show(new AccountPage()); break;
+            case "update": App.Show(new UpdatePage(Main)); break;
+            case "full":
+                if (HomeApi.Current is not { } cur) { NativeBridge.Fail(web, id, "Chưa có nhà nào."); return; }
+                try { await Cloud.OpenFullAsync(cur); }
+                catch (Exception ex) { NativeBridge.Fail(web, id, ex.Message); return; }
+                break;
+            case "server":
+                Cloud.Mode = "server"; Cloud.ResumeHome = false;
+                App.Show(new ConnectPage());
+                break;
+            case "logout":
+                Cloud.Logout(); HomeApi.Reset();
+                App.Show(new CloudLoginPage());
+                break;
+            case "exit":
+#if ANDROID
+                Platform.CurrentActivity?.MoveTaskToBack(true);
+#endif
+                break;
+        }
+        NativeBridge.Reply(web, id, true);
+    });
+}

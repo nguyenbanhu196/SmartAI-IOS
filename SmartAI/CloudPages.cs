@@ -88,7 +88,7 @@ public class CloudLoginPage : ContentPage
             Cloud.Token = "local";
             Cloud.Mode = "cloud";
             Cloud.ResumeHome = false;
-            App.Show(new HomesPage());
+            Cloud.ShowMain();
             return;
         }
         var r = await Cloud.CallAsync(HttpMethod.Post, "/api/login", new { account = acc, password = _pass.Text });
@@ -96,7 +96,7 @@ public class CloudLoginPage : ContentPage
         if (r.TryGetProperty("user", out var u)) Cloud.SaveUser(u);
         Cloud.Mode = "cloud";
         Cloud.ResumeHome = false;
-        App.Show(new HomesPage());
+        Cloud.ShowMain();
     }
 }
 
@@ -391,7 +391,7 @@ public class VerifyPage : ContentPage
                 // Đăng ký xong vào thẳng "Nhà của tôi" như SuperVMS.
                 Cloud.Account = t; Cloud.Nickname = ""; Cloud.Token = "local"; Cloud.Mode = "cloud"; Cloud.ResumeHome = false;
                 await DisplayAlertAsync("Đăng ký", "Đăng ký thành công!", "OK");
-                App.Show(new HomesPage());
+                Cloud.ShowMain();
                 break;
             case "reset":
                 if (!LocalAccounts.Exists(t)) throw new Exception("Tài khoản chưa đăng ký trên điện thoại này.");
@@ -429,12 +429,12 @@ public class HomesPage : ContentPage
             Padding = new Thickness(20, 36, 20, 24), Spacing = 12,
             Children =
             {
-                Ui.TopBar("Nhà của tôi", null, accountBtn),
+                Ui.TopBar("Nhà của tôi", Cloud.ShowMain, accountBtn),
                 new Label { Text = Cloud.DisplayName, TextColor = Ui.Muted, FontSize = 13, Margin = new Thickness(0, -10, 0, 4) },
                 _status, _list, add,
                 Ui.Note(Cloud.Offline
-                    ? "Mỗi nhà là một SmartHome AI Server (IP máy chủ + cổng). Danh sách lưu trong tài khoản trên điện thoại này. Lần đầu mở một nhà, đăng nhập tài khoản của Server đó trên màn hình web như bình thường."
-                    : "Mỗi nhà là một SmartHome AI Server (IP máy chủ + cổng). Danh sách lưu trong tài khoản SmartAI, đăng nhập trên điện thoại khác sẽ thấy ngay. Lần đầu mở một nhà, đăng nhập tài khoản của Server đó trên màn hình web như bình thường."),
+                    ? "Mỗi nhà là một SmartHome AI Server: địa chỉ trong nhà (IP LAN) và/hoặc địa chỉ từ xa (IP Public / DDNS + cổng NAT), cùng tài khoản của Server đó. Bấm một nhà để điều khiển. Danh sách lưu trong tài khoản trên điện thoại này."
+                    : "Mỗi nhà là một SmartHome AI Server: địa chỉ trong nhà (IP LAN) và/hoặc địa chỉ từ xa (IP Public / DDNS + cổng NAT), cùng tài khoản của Server đó. Bấm một nhà để điều khiển. Danh sách đồng bộ theo tài khoản SmartAI (mật khẩu Server chỉ lưu trên điện thoại)."),
             },
         };
         _refresh = new RefreshView { Content = new ScrollView { Content = content }, RefreshColor = Ui.Primary };
@@ -448,6 +448,8 @@ public class HomesPage : ContentPage
         base.OnAppearing();
         await LoadAsync();
     }
+
+    protected override bool OnBackButtonPressed() { Cloud.ShowMain(); return true; }
 
     private async Task LoadAsync()
     {
@@ -501,12 +503,13 @@ public class HomesPage : ContentPage
         del.Clicked += async (_, _) =>
         {
             if (!await DisplayAlertAsync("Xoá nhà", $"Xoá “{h.Name}” khỏi tài khoản? (Không ảnh hưởng tới SmartHome Server.)", "Xoá", "Hủy")) return;
-            try { _homes = await Cloud.SaveHomesAsync(_homes.Where(x => x.Id != h.Id).ToList()); Render(); }
+            try { _homes = await Cloud.SaveHomesAsync(_homes.Where(x => x.Id != h.Id).ToList()); HomeApi.Forget(h.Id); Render(); }
             catch (CloudException ex) { await DisplayAlertAsync("Lỗi", ex.Message, "OK"); }
         };
+        var addr = string.Join("  ·  ", new[] { h.Host.Length > 0 ? $"🏠 {h.Host}:{h.Port}" : "", h.HasRemote ? $"🌐 {h.RemoteAddress}" : "" }.Where(s => s.Length > 0));
         var info = Ui.Stack(2,
-            new Label { Text = "⌂  " + h.Name, TextColor = Colors.White, FontSize = 17, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.TailTruncation },
-            new Label { Text = $"{h.Address}{(h.UseHttps ? " · 🔒 HTTPS" : "")}", TextColor = Ui.Muted, FontSize = 13 });
+            new Label { Text = (h.Id == HomeApi.Current?.Id ? "✓  " : "⌂  ") + h.Name, TextColor = Colors.White, FontSize = 17, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.TailTruncation },
+            new Label { Text = addr, TextColor = Ui.Muted, FontSize = 13 });
         var g = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
         g.Add(info, 0, 0); g.Add(edit, 1, 0); g.Add(del, 2, 0);
         var card = Ui.CardOf(g);
@@ -517,101 +520,178 @@ public class HomesPage : ContentPage
         return card;
     }
 
-    private async Task OpenAsync(CloudHome h)
+    /// <summary>Chọn nhà → về giao diện SmartAI Home của nhà đó (giao diện tự kết nối và báo lỗi nếu không tới được máy chủ).</summary>
+    private Task OpenAsync(CloudHome h)
     {
-        if (_opening) return;
+        if (_opening) return Task.CompletedTask;
         _opening = true;
-        _status.Text = $"Đang kết nối {h.Name} ({h.Address})..."; _status.TextColor = Ui.Muted; _status.IsVisible = true;
-        try
-        {
-            await SmartHomeServer.PingAsync(h.Host, h.Port, h.UseHttps);
-            Cloud.OpenHome(h);
-        }
-        catch (Exception ex)
-        {
-            _status.IsVisible = false;
-            if (await DisplayAlertAsync("Không kết nối được", $"{ex.Message}", "Vẫn mở", "Hủy"))
-                Cloud.OpenHome(h);
-        }
-        finally { _opening = false; }
+        HomeApi.CurrentId = h.Id;
+        Cloud.ShowMain();
+        return Task.CompletedTask;
     }
 }
 
-/// <summary>Thêm / sửa một nhà: tên + IP máy chủ + cổng (app tự dò http / https).</summary>
+/// <summary>
+/// Thêm / sửa một nhà: tên, địa chỉ trong nhà (IP LAN — có nút tìm trong Wi-Fi), địa chỉ từ xa (IP Public / DDNS + cổng NAT, dùng khi 4G / Wi-Fi khác),
+/// tài khoản SmartHome Server (lưu trên điện thoại bằng SecureStorage để app tự đăng nhập). App tự dò http / https.
+/// </summary>
 public class HomeEditPage : ContentPage
 {
     private readonly CloudHome? _home;
     private readonly List<CloudHome> _all;
-    private readonly Entry _name, _host, _port;
+    private readonly Func<Page> _back;
+    private readonly Entry _name, _host, _port, _rhost, _rport, _user;
+    private readonly Entry _pass = Ui.Input(password: true);
     private readonly Label _error = Ui.Error();
     private readonly Label _ok = Ui.Info();
+    private readonly VerticalStackLayout _found = new() { Spacing = 6, IsVisible = false };
 
-    public HomeEditPage(CloudHome? home, List<CloudHome> all)
+    public HomeEditPage(CloudHome? home, List<CloudHome> all, Func<Page>? back = null)
     {
-        _home = home; _all = all;
+        _home = home; _all = all; _back = back ?? (() => new HomesPage());
         Ui.Setup(this);
         _name = Ui.Input(text: home?.Name);
-        _host = Ui.Input(kb: Keyboard.Url, text: home?.Host);
-        _port = Ui.Input(kb: Keyboard.Numeric, text: (home?.Port ?? 5090).ToString());
+        _host = Ui.Input(kb: Keyboard.Url, text: home?.Host, placeholder: "vd. 192.168.1.10");
+        _port = Ui.Input(kb: Keyboard.Numeric, text: (home?.Port ?? 6060).ToString());
         _port.MaxLength = 5;
+        _rhost = Ui.Input(kb: Keyboard.Url, text: home?.RemoteHost, placeholder: "vd. 113.161.x.x hoặc nha.ddns.net");
+        _rport = Ui.Input(kb: Keyboard.Numeric, text: (home?.RemotePort ?? 6060).ToString());
+        _rport.MaxLength = 5;
+        _user = Ui.Input(placeholder: "vd. admin");
+        _user.Keyboard = Keyboard.Plain;
 
         var save = Ui.Main("Lưu");
         save.Clicked += async (_, _) => await Ui.Busy(save, "Đang lưu...", _error, SaveAsync);
         var test = Ui.Second("Kiểm tra kết nối");
-        test.Clicked += async (_, _) => await Ui.Busy(test, "Đang kiểm tra...", _error, async () =>
+        test.Clicked += async (_, _) => await Ui.Busy(test, "Đang kiểm tra...", _error, TestAsync);
+        var scan = Ui.Second("🔍 Tìm máy chủ trong Wi-Fi này");
+        scan.Clicked += async (_, _) => await Ui.Busy(scan, "Đang tìm...", _error, async () =>
         {
             _ok.IsVisible = false;
-            var h = await DetectAsync(Read(), strict: true);
-            _ok.Text = $"Kết nối được SmartHome AI Server {h.Address}{(h.Https ? " (HTTPS)" : "")}."; _ok.IsVisible = true;
+            int.TryParse(_port.Text, out var p);
+            var list = await HomeApi.ScanLanAsync(p is > 0 and < 65536 ? p : 6060, pct => MainThread.BeginInvokeOnMainThread(() => scan.Text = $"Đang tìm... {pct}%"));
+            _found.Children.Clear();
+            if (list.Count == 0) throw new Exception("Không thấy SmartHome AI Server nào trong Wi-Fi này (cổng " + (p > 0 ? p : 6060) + "). Kiểm tra máy chủ đang chạy và tường lửa, hoặc nhập IP.");
+            foreach (var f in list)
+            {
+                var b = Ui.Second($"🖥  {f.Ip}:{f.Port}{(f.Version.Length > 0 ? "  ·  v" + f.Version : "")}");
+                b.Clicked += (_, _) => { _host.Text = f.Ip; _port.Text = f.Port.ToString(); _found.IsVisible = false; };
+                _found.Children.Add(b);
+            }
+            _found.IsVisible = true;
         });
 
-        var srv = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new(new GridLength(2, GridUnitType.Star)), new(GridLength.Star) } };
-        srv.Add(Ui.Field("IP máy chủ", _host), 0, 0);
-        srv.Add(Ui.Field("Port", _port), 1, 0);
+        Grid Row(string l1, Entry e1, string l2, Entry e2)
+        {
+            var g = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new(new GridLength(2, GridUnitType.Star)), new(GridLength.Star) } };
+            g.Add(Ui.Field(l1, e1), 0, 0); g.Add(Ui.Field(l2, e2), 1, 0);
+            return g;
+        }
 
-        var form = Ui.Stack(14, Ui.Field("Tên nhà", _name), srv, _ok, _error, test, save);
-        Content = Ui.Screen(Ui.TopBar(home == null ? "Thêm nhà" : "Sửa nhà", Back), Ui.CardOf(form),
-            Ui.Note(Cloud.Offline ? "Mật khẩu của SmartHome Server không lưu ở đây — bạn đăng nhập Server trên màn hình web khi mở nhà."
-                : "Mật khẩu của SmartHome Server KHÔNG lưu lên SmartAI Cloud — bạn đăng nhập Server trên màn hình web khi mở nhà."));
+        var form = Ui.Stack(14,
+            Ui.Field("Tên nhà", _name),
+            new Label { Text = "🏠 Trong nhà (cùng Wi-Fi với máy chủ)", TextColor = Colors.White, FontAttributes = FontAttributes.Bold },
+            Row("IP LAN máy chủ", _host, "Port", _port), scan, _found,
+            new Label { Text = "🌐 Từ xa (4G / Wi-Fi khác)", TextColor = Colors.White, FontAttributes = FontAttributes.Bold },
+            Row("IP Public hoặc tên miền DDNS", _rhost, "Port NAT", _rport),
+            Ui.Note("Mở NAT (Port Forwarding) trên router: cổng ngoài → IP LAN máy chủ, cổng 6060. Để trống nếu chỉ dùng trong nhà."),
+            new Label { Text = "🔑 Tài khoản SmartHome Server", TextColor = Colors.White, FontAttributes = FontAttributes.Bold },
+            Ui.Field("Tài khoản", _user), Ui.Field("Mật khẩu", _pass, Ui.Eye(_pass)),
+            Ui.Note(home == null ? "Tài khoản đăng nhập SmartHome Server (như trên phần mềm Client). Lưu mã hoá trên điện thoại này để app tự đăng nhập."
+                : "Để trống mật khẩu = giữ tài khoản đã lưu."),
+            _ok, _error, test, save);
+        Content = Ui.Screen(Ui.TopBar(home == null ? "Thêm nhà" : "Sửa nhà", Back), Ui.CardOf(form));
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        if (_home != null && string.IsNullOrEmpty(_user.Text) && await HomeApi.GetCredAsync(_home.Id) is { } c) _user.Text = c.User;
     }
 
     protected override bool OnBackButtonPressed() { Back(); return true; }
-    private static void Back() => App.Show(new HomesPage());
+    private void Back() => App.Show(_back());
+
+    private static (string host, int port, string scheme) Addr(Entry host, Entry port, string what, bool required)
+    {
+        var p = ServerConfig.Parse(host.Text ?? "");
+        if (p.port > 0) port.Text = p.port.ToString();
+        if (p.host.Length == 0) { if (required) throw new Exception($"Nhập {what}."); return ("", 6060, ""); }
+        if (!System.Text.RegularExpressions.Regex.IsMatch(p.host, @"^[A-Za-z0-9.\-]+$")) throw new Exception($"{what} không hợp lệ.");
+        if (!int.TryParse(port.Text, out var n) || n is < 1 or > 65535) throw new Exception($"Port của {what} không hợp lệ (mặc định 6060).");
+        return (p.host, n, p.scheme);
+    }
 
     private CloudHome Read()
     {
-        var p = ServerConfig.Parse(_host.Text ?? "");
-        if (p.port > 0) _port.Text = p.port.ToString();
-        if (string.IsNullOrEmpty(p.host)) throw new Exception("Nhập IP máy chủ.");
-        if (!int.TryParse(_port.Text, out var port) || port is < 1 or > 65535) throw new Exception("Port không hợp lệ (mặc định 5090).");
+        var lan = Addr(_host, _port, "IP LAN máy chủ", false);
+        var rem = Addr(_rhost, _rport, "địa chỉ từ xa", false);
+        if (lan.host.Length == 0 && rem.host.Length == 0) throw new Exception("Nhập IP LAN của máy chủ (trong nhà) hoặc IP Public / DDNS (từ xa).");
         var name = (_name.Text ?? "").Trim();
+        var type = lan.host.Length > 0 ? "local_ip" : System.Net.IPAddress.TryParse(rem.host, out _) ? "public_ip" : "ddns";
         return new CloudHome
         {
-            Id = _home?.Id ?? "", Name = name.Length == 0 ? p.host : name, Type = _home?.Type ?? "local_ip", Host = p.host, Port = port,
-            Https = p.scheme == "https",
+            Id = string.IsNullOrEmpty(_home?.Id) ? Guid.NewGuid().ToString("N") : _home!.Id,
+            Name = name.Length == 0 ? (lan.host.Length > 0 ? lan.host : rem.host) : name, Type = type,
+            Host = lan.host, Port = lan.host.Length > 0 ? lan.port : 6060, Https = lan.scheme == "https" || (_home != null && _home.Host == lan.host && _home.Port == lan.port && _home.Https),
+            RemoteHost = rem.host, RemotePort = rem.host.Length > 0 ? rem.port : 6060,
+            RemoteHttps = rem.scheme == "https" || (_home != null && _home.RemoteHost == rem.host && _home.RemotePort == rem.port && _home.RemoteHttps),
         };
     }
 
-    /// <summary>Tự dò http / https. strict = false: không kết nối được (vd. đang ở ngoài mạng nhà) vẫn lưu với kiểu cũ.</summary>
-    private static async Task<CloudHome> DetectAsync(CloudHome h, bool strict)
+    private async Task TestAsync()
     {
-        try { h.Https = await SmartHomeServer.DetectHttpsAsync(h.Host, h.Port, h.Https ? "https" : ""); }
-        catch when (!strict) { }
-        return h;
+        _ok.IsVisible = false;
+        var h = Read();
+        var lines = new List<string>();
+        string? firstErr = null;
+        HomeEndpoint? ok = null;
+        if (h.Host.Length > 0)
+        {
+            try { h.Https = await SmartHomeServer.DetectHttpsAsync(h.Host, h.Port, h.Https ? "https" : ""); lines.Add($"✓ Trong nhà {h.Host}:{h.Port}{(h.Https ? " (HTTPS)" : "")}"); ok ??= new(h.Host, h.Port, h.Https, false); }
+            catch (Exception ex) { lines.Add($"✗ Trong nhà {h.Host}:{h.Port}: không tới được (bình thường nếu điện thoại đang ở ngoài Wi-Fi nhà)."); firstErr ??= ex.Message; }
+        }
+        if (h.HasRemote)
+        {
+            try { h.RemoteHttps = await SmartHomeServer.DetectHttpsAsync(h.RemoteHost, h.RemotePort, h.RemoteHttps ? "https" : ""); lines.Add($"✓ Từ xa {h.RemoteAddress}{(h.RemoteHttps ? " (HTTPS)" : "")}"); ok ??= new(h.RemoteHost, h.RemotePort, h.RemoteHttps, true); }
+            catch (Exception ex) { lines.Add($"✗ Từ xa {h.RemoteAddress}:"); firstErr = ex.Message; lines.Add(ex.Message); }
+        }
+        if (ok != null && (_user.Text ?? "").Trim().Length > 0 && !string.IsNullOrEmpty(_pass.Text))
+        {
+            await SmartHomeServer.LoginAsync(ok.Host, ok.Port, ok.Https, _user.Text!.Trim(), _pass.Text!);
+            lines.Add("✓ Tài khoản SmartHome Server đăng nhập được.");
+        }
+        if (ok == null) throw new Exception(string.Join("\n", lines));
+        _ok.Text = string.Join("\n", lines); _ok.IsVisible = true;
     }
 
     private async Task SaveAsync()
     {
         var h = Read();
-        if (_home != null && h.Host == _home.Host && h.Port == _home.Port) h.Https = _home.Https;
-        h = await DetectAsync(h, strict: false);
-        var list = _all.Select(x => x.Id == h.Id && h.Id != "" ? h : x).ToList();
-        if (_home == null) list.Add(h);
-        await Cloud.SaveHomesAsync(list);
-        App.Show(new HomesPage());
+        var user = (_user.Text ?? "").Trim();
+        var pass = _pass.Text ?? "";
+        // Dò http / https (không tới được — vd. đang ở ngoài — vẫn lưu, giữ kiểu cũ).
+        if (h.Host.Length > 0) try { h.Https = await SmartHomeServer.DetectHttpsAsync(h.Host, h.Port, h.Https ? "https" : ""); } catch { }
+        if (h.HasRemote) try { h.RemoteHttps = await SmartHomeServer.DetectHttpsAsync(h.RemoteHost, h.RemotePort, h.RemoteHttps ? "https" : ""); } catch { }
+        // Có tài khoản mới → đăng nhập thử khi tới được máy chủ (sai mật khẩu thì báo ngay, không lưu).
+        if (user.Length > 0 && pass.Length > 0)
+        {
+            HomeEndpoint? ep = null;
+            try { ep = await HomeApi.ResolveAsync(h, fresh: true); } catch { }
+            if (ep != null) await SmartHomeServer.LoginAsync(ep.Host, ep.Port, ep.Https, user, pass);
+        }
+        var list = _all.Select(x => x.Id == h.Id ? h : x).ToList();
+        if (!list.Any(x => x.Id == h.Id)) list.Add(h);
+        var saved = await Cloud.SaveHomesAsync(list);
+        var id = saved.FirstOrDefault(x => x.Id == h.Id)?.Id
+                 ?? saved.FirstOrDefault(x => x.Name == h.Name && x.Host == h.Host && x.RemoteHost == h.RemoteHost)?.Id ?? h.Id;
+        HomeApi.Invalidate(id);
+        if (user.Length > 0 && pass.Length > 0) await HomeApi.SetCredAsync(id, user, pass);
+        else if (_home != null && await HomeApi.GetCredAsync(_home.Id) is { } old && _home.Id != id) await HomeApi.SetCredAsync(id, old.User, old.Pass);
+        HomeApi.CurrentId = id;
+        Back();
     }
 }
-
 /// <summary>Tài khoản SmartAI: tên hiển thị, liên kết, đổi mật khẩu, cập nhật phiên bản, đăng xuất, xoá tài khoản, chuyển sang đăng nhập bằng IP máy chủ.</summary>
 public class AccountPage : ContentPage
 {
@@ -728,7 +808,7 @@ public class AccountPage : ContentPage
     }
 
     protected override bool OnBackButtonPressed() { Back(); return true; }
-    private static void Back() => App.Show(new HomesPage());
+    private static void Back() => Cloud.ShowMain();
 
     private async Task Run(Func<Task> work)
     {

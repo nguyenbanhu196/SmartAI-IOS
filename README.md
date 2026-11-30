@@ -11,13 +11,13 @@ Vào **[Releases](../../releases)**:
 
 | File | Dùng cho |
 |---|---|
-| `SmartAI_v1.2.1.ipa` | iPhone / iPad |
-| `SmartAI_v1.2.1.zip` | File `.ipa` + hướng dẫn cài (README) |
+| `SmartAI_v1.2.2.ipa` | iPhone / iPad |
+| `SmartAI_v1.2.2.zip` | File `.ipa` + hướng dẫn cài (README) |
 
 ## Build bằng GitHub Actions (không cần máy Mac)
 
 1. Mỗi lần push lên nhánh `main` workflow **tự chạy** (hoặc tab **Actions** → **Build SmartAI iOS** → **Run workflow**).
-2. Khoảng 15–25 phút: máy Mac của GitHub build `.ipa`, đóng gói `SmartAI_v1.2.1.zip` và đăng lên Releases (tag `v1.2.1`).
+2. Khoảng 15–25 phút: máy Mac của GitHub build `.ipa`, đóng gói `SmartAI_v1.2.2.zip` và đăng lên Releases (tag `v1.2.2`).
 3. File cũng có ở mục **Artifacts** của lần chạy.
 
 Phát hành bản mới: tăng `APP_VERSION` trong `.github/workflows/build.yml`, `ApplicationDisplayVersion` + `ApplicationVersion`
@@ -41,12 +41,14 @@ Mã hoá base64 trên Windows (PowerShell): `[Convert]::ToBase64String([IO.File]
 
 ## Đăng nhập
 
-- **Bằng IP máy chủ:** Tài khoản, Mật khẩu, IP máy chủ, Port (mặc định **5090**) → **Đăng nhập**. App tự nhận máy chủ dùng HTTP hay HTTPS
-  (HTTPS cổng 8443 cần để dùng micro cho Học tiếng Anh).
+- **Bằng IP máy chủ:** Tài khoản, Mật khẩu, IP máy chủ, Port (mặc định **6060** — cổng Application Server) → **Đăng nhập**. App tự nhận máy chủ dùng HTTP hay HTTPS
+  (micro Học tiếng Anh / Trợ lý AI dùng micro gốc của iPhone, không cần HTTPS).
 - **Bằng số điện thoại / email:** bấm **Đăng ký**, nhập số điện thoại (hoặc email) + mật khẩu → dùng ngay. Không cần SmartAI Cloud,
   không mã đồ hoạ / OTP — tài khoản lưu trên chính điện thoại (mật khẩu mã hoá một chiều), giống SuperVMS.
   Muốn tài khoản dùng chung nhiều điện thoại + OTP: chạy SmartAI Cloud và đặt biến
   **Settings → Secrets and variables → Actions → Variables → `SMARTAI_CLOUD_URL`** (vd. `https://cloud.ten-mien-cua-ban.vn`) rồi chạy lại Actions.
+  Đăng nhập xong vào giao diện **SmartAI Home**: thêm nhà (IP trong nhà + IP Public/DDNS + cổng NAT + tài khoản SmartHome Server) một lần,
+  app tự chọn địa chỉ kết nối được (ở nhà hoặc 4G). Thiết bị, phòng, năng lượng điện mặt trời, pin lưu trữ, Trợ lý AI.
 
 ## Cập nhật phiên bản
 

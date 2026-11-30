@@ -226,8 +226,7 @@ public class UpdatePage : ContentPage
             new Label { Text = "Phiên bản đang dùng", TextColor = Ui.Muted, FontSize = 13 },
             new Label { Text = "SmartAI " + Updater.CurrentVersion, TextColor = Colors.White, FontSize = 22, FontAttributes = FontAttributes.Bold });
         var card = Ui.CardOf(Ui.Stack(12, head, _status, _progress, _notes, _error, _action, _page, _iosNote));
-        Content = Ui.Screen(Ui.TopBar("Cập nhật phiên bản", Back), Ui.Logo(72), card, _check,
-            Ui.Note($"Nguồn cập nhật: github.com/{Updater.Repo} (Releases)."));
+        Content = Ui.Screen(Ui.TopBar("Cập nhật phiên bản", Back), Ui.Logo(72), card, _check);
 #if ANDROID
         App.Resumed += OnResumed;
 #endif

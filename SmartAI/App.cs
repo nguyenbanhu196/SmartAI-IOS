@@ -2,7 +2,7 @@ namespace SmartAI;
 
 public static class MauiProgram
 {
-    public const string AppVersion = "1.2.1";
+    public const string AppVersion = "1.2.2";
 
     public static MauiApp CreateMauiApp()
     {
@@ -32,7 +32,8 @@ public static class MauiProgram
             s.AllowFileAccess = false;
             s.LoadWithOverviewMode = true;
             s.UseWideViewPort = true;
-            if (!(s.UserAgentString ?? "").Contains("SmartAI")) s.UserAgentString += " SmartAI/" + AppVersion;
+            // "SmartAIMic/1": trang web biết app có micro gốc (NativeMic) — dùng được micro cả khi máy chủ chạy http://.
+            if (!(s.UserAgentString ?? "").Contains("SmartAI")) s.UserAgentString += " SmartAI/" + AppVersion + " SmartAIMic/1";
             // Micro / camera (Học tiếng Anh, chụp khuôn mặt) + video toàn màn hình (YouTube, camera).
             if (handler is Microsoft.Maui.Handlers.WebViewHandler wh)
             {
@@ -40,7 +41,11 @@ public static class MauiProgram
                 handler.PlatformView.SetWebViewClient(new SmartAIWebViewClient(wh));
             }
 #elif IOS
-            handler.PlatformView.CustomUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 SmartAI/" + AppVersion;
+            handler.PlatformView.CustomUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 SmartAI/" + AppVersion + " SmartAIMic/1";
+            // Cầu nối trang web → app (micro gốc, giao diện SmartAI Home): window.webkit.messageHandlers.smartai.postMessage(json).
+            var ucc = handler.PlatformView.Configuration.UserContentController;
+            ucc.RemoveScriptMessageHandler("smartai");
+            ucc.AddScriptMessageHandler(new SmartAIScriptHandler(handler), "smartai");
             // HTTPS chứng chỉ tự ký của SmartAI Server — chỉ chấp nhận cho đúng máy chủ đã đăng nhập (xem Platforms/iOS/AppDelegate.cs).
             handler.PlatformView.NavigationDelegate = new SmartAINavigationDelegate(handler);
 #endif
@@ -91,7 +96,7 @@ public static class ServerConfig
     /// <summary>Kiểu địa chỉ (giữ cho tương thích danh sách nhà trên SmartAI Cloud, không còn chọn trên màn hình).</summary>
     public static string Type { get => Preferences.Get("server_type", "local_ip"); set => Preferences.Set("server_type", value); }
     public static string Host { get => Preferences.Get("server_host", ""); set => Preferences.Set("server_host", value); }
-    public static int Port { get => Preferences.Get("server_port", 5090); set => Preferences.Set("server_port", value); }
+    public static int Port { get => Preferences.Get("server_port", 6060); set => Preferences.Set("server_port", value); }
     public static bool IsConfigured => !string.IsNullOrWhiteSpace(Host);
     /// <summary>HTTPS: do app tự dò khi đăng nhập (thử http rồi https trên đúng cổng đã nhập).</summary>
     public static bool Https { get => Preferences.Get("server_https", false); set => Preferences.Set("server_https", value); }
@@ -129,7 +134,7 @@ public static class ServerConfig
     }
 
     /// <summary>
-    /// Ô "IP máy chủ": "192.168.1.10", "192.168.1.10:5090", "https://nha.ddns.net:8443/abc" → (host, cổng nếu có, kiểu nếu gõ rõ).
+    /// Ô "IP máy chủ": "192.168.1.10", "192.168.1.10:6060", "https://nha.ddns.net:8443/abc" → (host, cổng nếu có, kiểu nếu gõ rõ).
     /// </summary>
     public static (string host, int port, string scheme) Parse(string input)
     {

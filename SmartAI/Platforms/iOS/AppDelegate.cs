@@ -15,6 +15,21 @@ public static class Program
     static void Main(string[] args) => UIApplication.Main(args, null, typeof(AppDelegate));
 }
 
+/// <summary>Cầu nối trang web → app trên iOS: window.webkit.messageHandlers.smartai.postMessage(json) → NativeBridge.</summary>
+public class SmartAIScriptHandler : NSObject, IWKScriptMessageHandler
+{
+    private readonly Microsoft.Maui.Handlers.IWebViewHandler _handler;
+    public SmartAIScriptHandler(Microsoft.Maui.Handlers.IWebViewHandler handler) { _handler = handler; }
+
+    [Export("userContentController:didReceiveScriptMessage:")]
+    public void DidReceiveScriptMessage(WKUserContentController userContentController, WKScriptMessage message)
+    {
+        var body = message.Body?.ToString() ?? "";
+        var url = message.FrameInfo?.Request?.Url?.AbsoluteString ?? message.WebView?.Url?.AbsoluteString;
+        if (_handler.VirtualView is Microsoft.Maui.Controls.WebView web) NativeBridge.Handle(web, url, body);
+    }
+}
+
 /// <summary>
 /// Giữ nguyên xử lý điều hướng của MAUI (Navigating / Navigated), thêm: HTTPS chứng chỉ tự ký của SmartAI Server (cổng 8443)
 /// chỉ được chấp nhận khi app đã dò ra máy chủ dùng HTTPS và đúng máy chủ đã đăng nhập (giống SmartAIWebViewClient trên Android).
