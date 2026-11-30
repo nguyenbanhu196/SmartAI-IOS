@@ -77,7 +77,20 @@ public class CloudLoginPage : ContentPage
         if (IsEmail && !acc.Contains('@')) throw new Exception("Email không hợp lệ.");
         if (!IsEmail && acc.Contains('@')) throw new Exception("Số điện thoại không hợp lệ (vd. 0912345678) — hoặc chọn “Email”.");
         if (string.IsNullOrEmpty(_pass.Text)) throw new Exception("Nhập mật khẩu.");
-        if (!Cloud.UrlConfigured) throw new Exception(Cloud.NotReadyMessage);
+        if (Cloud.Offline)
+        {
+            // Tài khoản lưu trên điện thoại (không có SmartAI Cloud) — như SuperVMS.
+            acc = LocalAccounts.Normalize(acc);
+            if (!LocalAccounts.Exists(acc)) throw new Exception("Tài khoản chưa đăng ký trên điện thoại này — bấm “Đăng ký tài khoản”.");
+            if (!await Task.Run(() => LocalAccounts.Check(acc, _pass.Text!))) throw new Exception("Sai mật khẩu.");
+            Cloud.Account = acc;
+            Cloud.Nickname = LocalAccounts.Get(acc)?.Nickname ?? "";
+            Cloud.Token = "local";
+            Cloud.Mode = "cloud";
+            Cloud.ResumeHome = false;
+            App.Show(new HomesPage());
+            return;
+        }
         var r = await Cloud.CallAsync(HttpMethod.Post, "/api/login", new { account = acc, password = _pass.Text });
         Cloud.Token = Cloud.Str(r, "token") ?? throw new Exception("Dịch vụ tài khoản không trả phiên đăng nhập — thử lại.");
         if (r.TryGetProperty("user", out var u)) Cloud.SaveUser(u);
@@ -194,8 +207,19 @@ public class VerifyPage : ContentPage
 
         string note = "";
         bool canSubmit = true;
-        _otpRow.IsVisible = !PhoneNoSms;
-        if (PhoneNoSms)
+        _otpRow.IsVisible = !PhoneNoSms && !Cloud.Offline;
+        _captchaRow.IsVisible = !Cloud.Offline;
+        if (Cloud.Offline)
+        {
+            // Như SuperVMS: không có máy chủ tài khoản → đăng ký / đặt lại mật khẩu ngay trên điện thoại, không mã xác nhận.
+            note = _mode switch
+            {
+                "reset" => "Đặt lại mật khẩu cho tài khoản đã đăng ký trên điện thoại này.",
+                "link" => "Số điện thoại / email liên kết được lưu trong tài khoản trên điện thoại này.",
+                _ => "Tài khoản lưu trên điện thoại này, dùng ngay sau khi đăng ký (không cần mã xác nhận).",
+            };
+        }
+        else if (PhoneNoSms)
         {
             if (_mode == "reset") { note = "Chưa hỗ trợ gửi SMS nên không đặt lại mật khẩu bằng số điện thoại được — chọn “Email” và nhập email đã liên kết với tài khoản."; canSubmit = false; }
             else if (!_phoneWithoutSms) { note = "Chưa hỗ trợ gửi SMS — hãy dùng email."; canSubmit = false; }
@@ -293,7 +317,7 @@ public class VerifyPage : ContentPage
     private async Task SubmitAsync()
     {
         _info.IsVisible = false;
-        if (!Cloud.UrlConfigured) throw new Exception(Cloud.NotReadyMessage);
+        if (Cloud.Offline) { await SubmitLocalAsync(); return; }
         var t = Target();
         if (t.Length == 0) throw new Exception(IsEmail ? "Nhập email." : "Nhập số điện thoại.");
         if (IsEmail != t.Contains('@')) throw new Exception(IsEmail ? "Email không hợp lệ." : "Số điện thoại không hợp lệ (vd. 0912345678).");
@@ -345,6 +369,42 @@ public class VerifyPage : ContentPage
             throw;
         }
     }
+
+    /// <summary>Không có SmartAI Cloud: đăng ký / quên mật khẩu / liên kết ngay trên điện thoại (như SuperVMS).</summary>
+    private async Task SubmitLocalAsync()
+    {
+        var t = LocalAccounts.Normalize(Target());
+        if (t.Length == 0) throw new Exception(IsEmail ? "Nhập email." : "Nhập số điện thoại.");
+        if (IsEmail != t.Contains('@')) throw new Exception(IsEmail ? "Email không hợp lệ." : "Số điện thoại không hợp lệ (vd. 0912345678) — hoặc chọn “Email”.");
+        if (LocalAccounts.Validate(t, IsEmail) is { } bad) throw new Exception(bad);
+        if (_mode != "link")
+        {
+            if (LocalAccounts.PasswordRule(_pass.Text) is { } pr) throw new Exception(pr);
+            if (_pass.Text != _pass2.Text) throw new Exception("Hai lần nhập mật khẩu không giống nhau.");
+        }
+        _countdown = 0;
+        switch (_mode)
+        {
+            case "register":
+                if (LocalAccounts.Exists(t)) throw new Exception($"“{t}” đã đăng ký trên điện thoại này — đăng nhập hoặc dùng “Quên mật khẩu”.");
+                await Task.Run(() => LocalAccounts.Register(t, _pass.Text!));
+                // Đăng ký xong vào thẳng "Nhà của tôi" như SuperVMS.
+                Cloud.Account = t; Cloud.Nickname = ""; Cloud.Token = "local"; Cloud.Mode = "cloud"; Cloud.ResumeHome = false;
+                await DisplayAlertAsync("Đăng ký", "Đăng ký thành công!", "OK");
+                App.Show(new HomesPage());
+                break;
+            case "reset":
+                if (!LocalAccounts.Exists(t)) throw new Exception("Tài khoản chưa đăng ký trên điện thoại này.");
+                await Task.Run(() => LocalAccounts.ResetPassword(t, _pass.Text!));
+                App.Show(new CloudLoginPage(t, "Đã đặt lại mật khẩu — đăng nhập bằng mật khẩu mới."));
+                break;
+            default:
+                LocalAccounts.Update(Cloud.Account, a => { if (IsEmail) a.Email = t; else a.Phone = t; });
+                await DisplayAlertAsync("Liên kết", $"Đã liên kết {t} với tài khoản.", "OK");
+                App.Show(new AccountPage());
+                break;
+        }
+    }
 }
 
 /// <summary>"Nhà của tôi": danh sách SmartHome Server lưu trong tài khoản SmartAI (đồng bộ các điện thoại). Bấm một nhà để mở.</summary>
@@ -372,7 +432,9 @@ public class HomesPage : ContentPage
                 Ui.TopBar("Nhà của tôi", null, accountBtn),
                 new Label { Text = Cloud.DisplayName, TextColor = Ui.Muted, FontSize = 13, Margin = new Thickness(0, -10, 0, 4) },
                 _status, _list, add,
-                Ui.Note("Mỗi nhà là một SmartHome AI Server (IP máy chủ + cổng). Danh sách lưu trong tài khoản SmartAI, đăng nhập trên điện thoại khác sẽ thấy ngay. Lần đầu mở một nhà, đăng nhập tài khoản của Server đó trên màn hình web như bình thường."),
+                Ui.Note(Cloud.Offline
+                    ? "Mỗi nhà là một SmartHome AI Server (IP máy chủ + cổng). Danh sách lưu trong tài khoản trên điện thoại này. Lần đầu mở một nhà, đăng nhập tài khoản của Server đó trên màn hình web như bình thường."
+                    : "Mỗi nhà là một SmartHome AI Server (IP máy chủ + cổng). Danh sách lưu trong tài khoản SmartAI, đăng nhập trên điện thoại khác sẽ thấy ngay. Lần đầu mở một nhà, đăng nhập tài khoản của Server đó trên màn hình web như bình thường."),
             },
         };
         _refresh = new RefreshView { Content = new ScrollView { Content = content }, RefreshColor = Ui.Primary };
@@ -509,7 +571,8 @@ public class HomeEditPage : ContentPage
 
         var form = Ui.Stack(14, Ui.Field("Tên nhà", _name), srv, _ok, _error, test, save);
         Content = Ui.Screen(Ui.TopBar(home == null ? "Thêm nhà" : "Sửa nhà", Back), Ui.CardOf(form),
-            Ui.Note("Mật khẩu của SmartHome Server KHÔNG lưu lên SmartAI Cloud — bạn đăng nhập Server trên màn hình web khi mở nhà."));
+            Ui.Note(Cloud.Offline ? "Mật khẩu của SmartHome Server không lưu ở đây — bạn đăng nhập Server trên màn hình web khi mở nhà."
+                : "Mật khẩu của SmartHome Server KHÔNG lưu lên SmartAI Cloud — bạn đăng nhập Server trên màn hình web khi mở nhà."));
     }
 
     protected override bool OnBackButtonPressed() { Back(); return true; }
@@ -565,7 +628,12 @@ public class AccountPage : ContentPage
         {
             var n = await DisplayPromptAsync("Tên hiển thị", "Tên hiện trong app (tối đa 40 ký tự):", "Lưu", "Hủy", maxLength: 40, initialValue: Cloud.Nickname);
             if (n == null) return;
-            await Run(async () => { await Cloud.CallAsync(HttpMethod.Post, "/api/nickname", new { nickname = n.Trim() }, auth: true); Cloud.Nickname = n.Trim(); await LoadAsync(); });
+            await Run(async () =>
+            {
+                if (Cloud.Offline) LocalAccounts.Update(Cloud.Account, a => a.Nickname = n.Trim());
+                else await Cloud.CallAsync(HttpMethod.Post, "/api/nickname", new { nickname = n.Trim() }, auth: true);
+                Cloud.Nickname = n.Trim(); await LoadAsync();
+            });
         };
         var link = Ui.Second("Liên kết số điện thoại / email");
         link.Clicked += (_, _) => App.Show(new VerifyPage("link"));
@@ -586,6 +654,16 @@ public class AccountPage : ContentPage
             if (string.IsNullOrEmpty(oldP.Text)) throw new Exception("Nhập mật khẩu hiện tại.");
             if ((newP.Text ?? "").Length < 8) throw new Exception("Mật khẩu mới tối thiểu 8 ký tự, gồm ít nhất hai loại: chữ số, chữ thường, chữ hoa, ký tự đặc biệt.");
             if (newP.Text != newP2.Text) throw new Exception("Hai lần nhập mật khẩu mới không giống nhau.");
+            if (Cloud.Offline)
+            {
+                if (LocalAccounts.PasswordRule(newP.Text) is { } pr) throw new Exception(pr);
+                if (!await Task.Run(() => LocalAccounts.Check(Cloud.Account, oldP.Text!))) throw new Exception("Mật khẩu hiện tại không đúng.");
+                await Task.Run(() => LocalAccounts.ResetPassword(Cloud.Account, newP.Text!));
+                oldP.Text = newP.Text = newP2.Text = "";
+                passBox.IsVisible = false;
+                await DisplayAlertAsync("Đổi mật khẩu", "Đã đổi mật khẩu.", "OK");
+                return;
+            }
             try
             {
                 var r = await Cloud.CallAsync(HttpMethod.Post, "/api/password/change", new { old = oldP.Text, @new = newP.Text }, auth: true);
@@ -625,7 +703,12 @@ public class AccountPage : ContentPage
         {
             if (string.IsNullOrEmpty(delPass.Text)) throw new Exception("Nhập mật khẩu.");
             if (!await DisplayAlertAsync("Xoá tài khoản", $"Xoá vĩnh viễn tài khoản {Cloud.Account}?", "Xoá", "Hủy")) return;
-            await Cloud.CallAsync(HttpMethod.Delete, "/api/account", new { password = delPass.Text }, auth: true);
+            if (Cloud.Offline)
+            {
+                if (!await Task.Run(() => LocalAccounts.Check(Cloud.Account, delPass.Text!))) throw new Exception("Mật khẩu không đúng.");
+                LocalAccounts.Delete(Cloud.Account);
+            }
+            else await Cloud.CallAsync(HttpMethod.Delete, "/api/account", new { password = delPass.Text }, auth: true);
             Cloud.Logout(); Cloud.Account = ""; Cloud.Nickname = "";
             App.Show(new CloudLoginPage(info: "Đã xoá tài khoản."));
         });
@@ -656,6 +739,14 @@ public class AccountPage : ContentPage
 
     private Task LoadAsync() => Run(async () =>
     {
+        if (Cloud.Offline)
+        {
+            var a = LocalAccounts.Get(Cloud.Account);
+            if (a == null) { Cloud.Logout(); App.Show(new CloudLoginPage()); return; }
+            Cloud.Nickname = a.Nickname;
+            ShowInfo(JsonSerializer.SerializeToElement(new { phone = a.Phone, email = a.Email, phoneVerified = true }));
+            return;
+        }
         var me = await Cloud.CallAsync(HttpMethod.Get, "/api/me", auth: true);
         Cloud.SaveUser(me);
         ShowInfo(me);

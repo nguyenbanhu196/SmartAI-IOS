@@ -37,12 +37,18 @@ public static class Cloud
     /// Địa chỉ SmartAI Cloud (máy chủ tài khoản, src/SmartAI.Cloud) GẮN SẴN trong app — người dùng KHÔNG phải nhập (như SuperVMS).
     /// Người phát hành điền tên miền SmartAI Cloud thật (vd. "https://cloud.ten-mien-cua-ban.vn") trước khi build,
     /// hoặc truyền lúc build: dotnet publish ... -p:SmartAICloudUrl=https://cloud.ten-mien-cua-ban.vn (ưu tiên hơn hằng số này).
-    /// Để trống = chưa có dịch vụ tài khoản: màn hình số điện thoại / email vẫn hiện nhưng báo "chưa sẵn sàng".
+    /// Để trống (mặc định) = không dùng máy chủ tài khoản: tài khoản số điện thoại / email lưu trên điện thoại (Offline, như SuperVMS).
     /// </summary>
     public const string DefaultCloudUrl = "";
 
     /// <summary>Thông báo khi app chưa được gắn địa chỉ SmartAI Cloud.</summary>
     public const string NotReadyMessage = "Dịch vụ tài khoản SmartAI chưa sẵn sàng — vui lòng đăng nhập bằng IP máy chủ.";
+
+    /// <summary>
+    /// Không gắn SmartAI Cloud (mặc định) → giống SuperVMS: tài khoản số điện thoại / email lưu NGAY TRÊN ĐIỆN THOẠI,
+    /// đăng ký dùng ngay, không cần mã đồ hoạ / mã OTP. "Nhà của tôi" cũng lưu trên điện thoại (xem LocalAccounts).
+    /// </summary>
+    public static bool Offline => !UrlConfigured;
 
     public static string Mode { get => Preferences.Get("app_mode", "server"); set => Preferences.Set("app_mode", value); }
     public static bool IsCloudMode => Mode == "cloud";
@@ -122,6 +128,7 @@ public static class Cloud
 
     public static async Task<List<CloudHome>> GetHomesAsync()
     {
+        if (Offline) return CachedHomes = LocalAccounts.GetHomes(Account);
         var list = ParseHomes(await CallAsync(HttpMethod.Get, "/api/homes", auth: true));
         CachedHomes = list;
         return list;
@@ -129,6 +136,7 @@ public static class Cloud
 
     public static async Task<List<CloudHome>> SaveHomesAsync(List<CloudHome> homes)
     {
+        if (Offline) return CachedHomes = LocalAccounts.SaveHomes(Account, homes);
         var list = ParseHomes(await CallAsync(HttpMethod.Put, "/api/homes", new { homes }, auth: true));
         CachedHomes = list;
         return list;

@@ -11,14 +11,14 @@ Vào **[Releases](../../releases)**:
 
 | File | Dùng cho |
 |---|---|
-| `SmartAI_v1.2.0.ipa` | iPhone / iPad |
-| `SmartAI_v1.2.0.zip` | File `.ipa` + hướng dẫn cài (README) |
+| `SmartAI_v1.2.1.ipa` | iPhone / iPad |
+| `SmartAI_v1.2.1.zip` | File `.ipa` + hướng dẫn cài (README) |
 
 ## Build bằng GitHub Actions (không cần máy Mac)
 
-1. Tab **Actions** → **Build SmartAI iOS** → **Run workflow** (để tích "Đăng lên GitHub Releases").
-2. Khoảng 15–25 phút: máy Mac của GitHub build `.ipa`, đóng gói `SmartAI_v1.2.0.zip` và đăng lên Releases (tag `v1.2.0`).
-3. Mỗi lần push lên nhánh `main` workflow cũng tự chạy (file tải ở mục **Artifacts** của lần chạy, không đăng Releases).
+1. Mỗi lần push lên nhánh `main` workflow **tự chạy** (hoặc tab **Actions** → **Build SmartAI iOS** → **Run workflow**).
+2. Khoảng 15–25 phút: máy Mac của GitHub build `.ipa`, đóng gói `SmartAI_v1.2.1.zip` và đăng lên Releases (tag `v1.2.1`).
+3. File cũng có ở mục **Artifacts** của lần chạy.
 
 Phát hành bản mới: tăng `APP_VERSION` trong `.github/workflows/build.yml`, `ApplicationDisplayVersion` + `ApplicationVersion`
 trong `SmartAI/SmartAI.csproj` và `MauiProgram.AppVersion` trong `SmartAI/App.cs`.
@@ -43,7 +43,9 @@ Mã hoá base64 trên Windows (PowerShell): `[Convert]::ToBase64String([IO.File]
 
 - **Bằng IP máy chủ:** Tài khoản, Mật khẩu, IP máy chủ, Port (mặc định **5090**) → **Đăng nhập**. App tự nhận máy chủ dùng HTTP hay HTTPS
   (HTTPS cổng 8443 cần để dùng micro cho Học tiếng Anh).
-- **Bằng số điện thoại / email:** cần dịch vụ SmartAI Cloud. Địa chỉ Cloud gắn sẵn khi build — đặt biến
+- **Bằng số điện thoại / email:** bấm **Đăng ký**, nhập số điện thoại (hoặc email) + mật khẩu → dùng ngay. Không cần SmartAI Cloud,
+  không mã đồ hoạ / OTP — tài khoản lưu trên chính điện thoại (mật khẩu mã hoá một chiều), giống SuperVMS.
+  Muốn tài khoản dùng chung nhiều điện thoại + OTP: chạy SmartAI Cloud và đặt biến
   **Settings → Secrets and variables → Actions → Variables → `SMARTAI_CLOUD_URL`** (vd. `https://cloud.ten-mien-cua-ban.vn`) rồi chạy lại Actions.
 
 ## Cập nhật phiên bản

@@ -1,5 +1,5 @@
 # Build app SmartAI cho iPhone/iPad (.ipa) và đóng gói SmartAI_v<version>.zip (file .ipa + hướng dẫn cài).
-# Chạy: tab Actions → "Build SmartAI iOS" → Run workflow (hoặc tự chạy khi push lên main).
+# Tự chạy khi push lên main (build + đăng GitHub Release tag v<version>), hoặc tab Actions → "Build SmartAI iOS" → Run workflow.
 # Ký iOS (tuỳ chọn): thêm Secrets IOS_P12_BASE64, IOS_P12_PASSWORD, IOS_PROFILE_BASE64 (xem README).
 # Không có Secrets → .ipa chưa ký (cài bằng Sideloadly / AltStore, các công cụ này tự ký bằng Apple ID).
 # Địa chỉ SmartAI Cloud (đăng nhập số điện thoại / email, tuỳ chọn):
@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: "1.2.0"
+  APP_VERSION: "1.2.1"
   SMARTAI_CLOUD_URL: ${{ vars.SMARTAI_CLOUD_URL }}
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -149,7 +149,7 @@ jobs:
             SmartAI_v*.zip
             SmartAI_v*.ipa
       - name: Đăng lên GitHub Releases
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.release == 'true'
+        if: github.event_name == 'push' || github.event.inputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -158,6 +158,6 @@ jobs:
             gh release upload $TAG SmartAI_v${APP_VERSION}.ipa SmartAI_v${APP_VERSION}.zip --clobber
           else
             gh release create $TAG --title "SmartAI iOS v${APP_VERSION}" \
-              --notes "App SmartAI v${APP_VERSION} cho iPhone/iPad: SmartAI_v${APP_VERSION}.ipa và SmartAI_v${APP_VERSION}.zip (file .ipa + hướng dẫn cài). Mới: đăng nhập bằng IP máy chủ tự nhận HTTP/HTTPS, đăng nhập số điện thoại / email, kiểm tra cập nhật phiên bản. Xem README để cài đặt." \
+              --notes "App SmartAI v${APP_VERSION} cho iPhone/iPad: SmartAI_v${APP_VERSION}.ipa và SmartAI_v${APP_VERSION}.zip (file .ipa + hướng dẫn cài). Mới: đăng ký / đăng nhập bằng số điện thoại hoặc email ngay trên điện thoại, không cần SmartAI Cloud, không mã đồ hoạ / OTP (giống SuperVMS). Xem README để cài đặt." \
               SmartAI_v${APP_VERSION}.ipa SmartAI_v${APP_VERSION}.zip
           fi
