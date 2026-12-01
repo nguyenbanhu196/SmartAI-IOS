@@ -11,13 +11,13 @@ Vào **[Releases](../../releases)**:
 
 | File | Dùng cho |
 |---|---|
-| `SmartAI_v1.2.3.ipa` | iPhone / iPad |
-| `SmartAI_v1.2.3.zip` | File `.ipa` + hướng dẫn cài (README) |
+| `SmartAI_v1.2.4.ipa` | iPhone / iPad |
+| `SmartAI_v1.2.4.zip` | File `.ipa` + hướng dẫn cài (README) |
 
 ## Build bằng GitHub Actions (không cần máy Mac)
 
 1. Mỗi lần push lên nhánh `main` workflow **tự chạy** (hoặc tab **Actions** → **Build SmartAI iOS** → **Run workflow**).
-2. Khoảng 15–25 phút: máy Mac của GitHub build `.ipa`, đóng gói `SmartAI_v1.2.3.zip` và đăng lên Releases (tag `v1.2.3`).
+2. Khoảng 15–25 phút: máy Mac của GitHub build `.ipa`, đóng gói `SmartAI_v1.2.4.zip` và đăng lên Releases (tag `v1.2.4`).
 3. File cũng có ở mục **Artifacts** của lần chạy.
 
 Phát hành bản mới: tăng `APP_VERSION` trong `.github/workflows/build.yml`, `ApplicationDisplayVersion` + `ApplicationVersion`

@@ -10,7 +10,14 @@ namespace SmartAI;
 /// </summary>
 public class HomeAppPage : ContentPage
 {
+    /// <summary>Tệp giao diện ở gốc gói app (Resources/Raw) — không dùng thư mục con (iOS có thể đóng gói sai tên).</summary>
+    private const string PageFile = "smartai_home.html";
+
     private readonly WebView _web = new() { BackgroundColor = Color.FromArgb("#0E1116") };
+    private readonly Grid _fail;
+    private readonly Label _failText = new() { TextColor = Color.FromArgb("#9AA4B2"), FontSize = 14, HorizontalTextAlignment = TextAlignment.Center };
+    private static DateTime _bridgeSeen;
+    private int _loadSeq;
 
     public HomeAppPage()
     {
@@ -18,9 +25,57 @@ public class HomeAppPage : ContentPage
         NavigationPage.SetHasNavigationBar(this, false);
         Microsoft.Maui.Controls.PlatformConfiguration.iOSSpecific.Page.SetUseSafeArea(this, true);
         Cloud.Mode = "cloud";
-        _web.Source = new UrlWebViewSource { Url = "home/index.html" };
-        Content = _web;
+        // Chỉ nạp trang khi WebView đã gắn xong (User-Agent, cầu nối app ⇄ trang, WebViewClient của app đã cài) —
+        // nạp sớm hơn thì trang không gọi được app → màn hình đen.
+        _web.HandlerChanged += (_, _) => { if (_web.Handler != null && _web.Source == null) Load(); };
+        _web.Navigated += (_, e) => { if (e.Result != WebNavigationResult.Success && e.Url?.Contains(PageFile) == true) ShowFail("Không mở được giao diện SmartAI Home."); };
+
+        var retry = new Button { Text = "Thử lại", BackgroundColor = Color.FromArgb("#FF8A1E"), TextColor = Colors.White, CornerRadius = 14, HeightRequest = 46 };
+        retry.Clicked += (_, _) => Load();
+        var full = new Button { Text = "Mở giao diện đầy đủ", BackgroundColor = Color.FromArgb("#1C2230"), TextColor = Colors.White, CornerRadius = 14, HeightRequest = 46 };
+        full.Clicked += async (_, _) =>
+        {
+            if (HomeApi.Current is not { } h) { App.Show(new HomesPage()); return; }
+            try { await Cloud.OpenFullAsync(h); } catch (Exception ex) { _failText.Text = ex.Message; }
+        };
+        var logout = new Button { Text = "Đăng xuất", BackgroundColor = Colors.Transparent, TextColor = Color.FromArgb("#9AA4B2") };
+        logout.Clicked += (_, _) => { Cloud.Logout(); HomeApi.Reset(); App.Show(new CloudLoginPage()); };
+        _fail = new Grid
+        {
+            IsVisible = false, BackgroundColor = Color.FromArgb("#0E1116"), Padding = 30,
+            Children =
+            {
+                new VerticalStackLayout
+                {
+                    Spacing = 14, VerticalOptions = LayoutOptions.Center,
+                    Children =
+                    {
+                        new Label { Text = "⚠", FontSize = 44, TextColor = Color.FromArgb("#FF8A1E"), HorizontalOptions = LayoutOptions.Center },
+                        new Label { Text = "Không mở được SmartAI Home", FontSize = 17, TextColor = Colors.White, HorizontalOptions = LayoutOptions.Center },
+                        _failText, retry, full, logout,
+                    },
+                },
+            },
+        };
+        Content = new Grid { Children = { _web, _fail } };
     }
+
+    /// <summary>Nạp (lại) giao diện; sau 15 giây trang chưa liên lạc được với app → màn hình lỗi của app (Thử lại / Giao diện đầy đủ / Đăng xuất).</summary>
+    private void Load()
+    {
+        var seq = ++_loadSeq;
+        var started = DateTime.UtcNow;
+        _fail.IsVisible = false;
+        if (_web.Source is UrlWebViewSource) _web.Reload();
+        else _web.Source = new UrlWebViewSource { Url = PageFile };
+        Dispatcher.StartTimer(TimeSpan.FromSeconds(15), () =>
+        {
+            if (seq == _loadSeq && _bridgeSeen < started) ShowFail("Giao diện không phản hồi. Bấm Thử lại, hoặc mở giao diện đầy đủ của nhà đang chọn.");
+            return false;
+        });
+    }
+
+    private void ShowFail(string msg) => MainThread.BeginInvokeOnMainThread(() => { _failText.Text = msg; _fail.IsVisible = true; });
 
     protected override bool OnBackButtonPressed()
     {
@@ -33,6 +88,7 @@ public class HomeAppPage : ContentPage
     /// <summary>Lệnh từ giao diện SmartAI Home (NativeBridge).</summary>
     public static async Task HandleAsync(WebView web, string id, string cmd, JsonElement m)
     {
+        _bridgeSeen = DateTime.UtcNow;
         try
         {
             switch (cmd)

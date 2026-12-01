@@ -172,13 +172,16 @@ svg{display:block}
 </style>
 </head>
 <body>
-<div id="root" class="app"></div>
+<div id="root" class="app"><div class="bootload" style="min-height:90vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#9AA4B2;font-size:15px"><div style="width:38px;height:38px;border-radius:50%;border:3px solid rgba(255,138,30,.25);border-top-color:#FF8A1E;animation:bootspin .9s linear infinite"></div>Đang mở SmartAI Home…</div><style>@keyframes bootspin{to{transform:rotate(360deg)}}</style></div>
 <div id="nav" class="nav hidden"></div>
 <div id="layer"></div>
 <script>
 'use strict';
 // ============================================================ Cầu nối app / chế độ xem thử
-var IN_APP = /SmartAIMic\//.test(navigator.userAgent) && location.protocol === 'file:';
+// Lỗi JS khi đang khởi động → hiện màn hình lỗi (không để màn hình đen / quay mãi).
+window.addEventListener('error', function (e) { if (document.querySelector('#root .bootload') && typeof bootError === 'function') bootError('Lỗi giao diện: ' + (e.message || 'không rõ')); });
+// Trong app: trang là tệp đóng gói (file://). Không dựa vào User-Agent (có máy đổi UA sau khi trang đã bắt đầu tải).
+var IN_APP = location.protocol === 'file:';
 var B = window.SmartAIBridge = window.SmartAIBridge || {
   cb: {},
   _r: function (e) { var f = e && this.cb[e.id]; if (f) f(e); },
@@ -316,7 +319,11 @@ function sensorText(d) {
 // ============================================================ Khởi động
 function boot() {
   if (IN_APP) {
-    call('state', {}, 20000).then(function (st) { S.state = st; renderShell(); loadAll(); }).catch(function (e) { S.error = e.message; S.loading = false; renderShell(); });
+    call('state', {}, 10000).then(function (st) {
+      S.state = st; S.error = null;
+      try { renderShell(); } catch (x) { bootError('Lỗi giao diện: ' + x.message); return; }
+      loadAll();
+    }).catch(function (e) { bootError(e.message); });
   } else {
     // Xem thử trên trình duyệt (máy chủ phục vụ /m/): dùng phiên đăng nhập của web SmartHome.
     var tok = ''; try { tok = localStorage.getItem('sh_token') || ''; } catch (e) { }
@@ -326,6 +333,16 @@ function boot() {
     if (!tok) { S.loading = false; S.needLogin = true; render(); return; }
     loadAll();
   }
+}
+
+/** Không lấy được thông tin từ app (cầu nối chưa sẵn sàng): màn hình lỗi riêng + Thử lại — không để màn hình đen. */
+function bootError(msg) {
+  $('#nav').classList.add('hidden');
+  $('#root').innerHTML = '<div style="min-height:90vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center">' +
+    '<div style="font-size:40px">⚠️</div><div style="font-size:16px;color:#E6EAF0">Không mở được SmartAI Home</div>' +
+    '<div style="font-size:13.5px;color:#9AA4B2">' + esc(msg || 'Ứng dụng không phản hồi.') + '</div>' +
+    '<button class="btn pri" id="bootRetry" style="min-width:160px">' + ic('refresh') + ' Thử lại</button></div>';
+  $('#bootRetry').onclick = function () { $('#root').innerHTML = '<div style="min-height:90vh;display:flex;align-items:center;justify-content:center;color:#9AA4B2">Đang thử lại…</div>'; boot(); };
 }
 
 function curHome() { var st = S.state || {}; return (st.homes || []).find(function (h) { return h.id === st.current; }) || null; }
