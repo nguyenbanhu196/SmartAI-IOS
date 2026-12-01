@@ -2,7 +2,7 @@ namespace SmartAI;
 
 public static class MauiProgram
 {
-    public const string AppVersion = "1.2.2";
+    public const string AppVersion = "1.2.3";
 
     public static MauiApp CreateMauiApp()
     {

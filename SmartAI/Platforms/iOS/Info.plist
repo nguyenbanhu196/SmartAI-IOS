@@ -30,12 +30,12 @@
 	</array>
 	<key>XSAppIconAssets</key>
 	<string>Assets.xcassets/appicon.appiconset</string>
-	<!-- Server trong nhà thường chạy http (IP LAN / DDNS) -->
+	<!-- Server trong nhà thường chạy http (IP LAN / IP Public / DDNS).
+	     KHÔNG thêm NSAllowsLocalNetworking / NSAllowsArbitraryLoadsInWebContent: có các khoá đó iOS bỏ qua NSAllowsArbitraryLoads
+	     → chặn http tới IP Public / DDNS (app đen / không kết nối được khi dùng 4G). -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>

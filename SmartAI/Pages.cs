@@ -309,8 +309,6 @@ public class WebPage : ContentPage
                 },
             },
         };
-        if (_bootstrap != null)
-            Dispatcher.StartTimer(TimeSpan.FromSeconds(12), () => { _loading.IsVisible = false; return false; });
 
         // Nút nhỏ (góc trên trái): đổi máy chủ / đăng xuất / cập nhật phiên bản.
         var menuBtn = new Button
@@ -377,10 +375,10 @@ public class WebPage : ContentPage
             return;
         }
 
-        _loading.IsVisible = false;
         // Trang ngoài lỗi tải không hiện màn hình lỗi của Server.
         _error.IsVisible = !external && e.Result != WebNavigationResult.Success;
-        if (_error.IsVisible) { ShowLoadError(); return; }
+        if (_error.IsVisible) { _loading.IsVisible = false; ShowLoadError(); return; }
+        if (onServer) _ = WaitRenderedAsync(); else _loading.IsVisible = false;
 
         // Chế độ máy chủ: web về #/login (đăng xuất / hết phiên) → màn hình đăng nhập của app.
         if (onServer && !Cloud.IsCloudMode && e.Result == WebNavigationResult.Success)
@@ -392,10 +390,36 @@ public class WebPage : ContentPage
         }
     }
 
-    private void ShowLoadError()
+    private void ShowLoadError(string? msg = null)
     {
         _error.IsVisible = true;
-        _errorText.Text = $"Không tải được giao diện từ máy chủ {ServerConfig.Host}:{ServerConfig.Port}.";
+        _errorText.Text = msg ?? SmartHomeServer.UnreachableText;
+    }
+
+    private int _renderSeq;
+
+    /// <summary>
+    /// Giữ màn hình "Đang mở SmartHome AI…" tới khi giao diện web hiện thật (hết màn hình khởi động của web).
+    /// Qua Internet (4G, IP Public / DDNS) giao diện tải lâu hơn; quá 60 giây vẫn chưa hiện → báo lỗi + nút Thử lại, không để màn hình đen.
+    /// </summary>
+    private async Task WaitRenderedAsync()
+    {
+        var seq = ++_renderSeq;
+        const string probe = "(function(){try{var a=document.getElementById('app');" +
+                             "if(!a)return document.body&&document.body.innerText.length>0?'ok':'empty';" +
+                             "return a.querySelector('.boot')?'boot':'ok';}catch(e){return 'err';}})()";
+        for (var i = 0; i < 120 && seq == _renderSeq && !_leaving; i++)
+        {
+            string? r = null;
+            try { r = await _web.EvaluateJavaScriptAsync(probe); } catch { }
+            r = r?.Trim('"');
+            if (r == "ok") { _loading.IsVisible = false; return; }
+            _loading.IsVisible = true;   // chỉ hiện khi giao diện chưa sẵn sàng (đổi trang trong web không bị nháy)
+            await Task.Delay(500);
+        }
+        if (seq != _renderSeq || _leaving) return;
+        _loading.IsVisible = false;
+        ShowLoadError("Giao diện tải quá lâu từ máy chủ. Vui lòng kiểm tra kết nối mạng rồi bấm Thử lại.");
     }
 
     /// <summary>Web yêu cầu đăng nhập lại → màn hình đăng nhập của app (không tự đăng nhập lại).</summary>
